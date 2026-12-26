@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+node_modules/
+dist/
+.vault/
+*.sqlite
+
+.site-work/
+.vault-test-*/
+*.tar.gz
+.agents/
