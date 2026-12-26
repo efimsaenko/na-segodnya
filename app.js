@@ -2,14 +2,9 @@ const $=s=>document.querySelector(s), el=id=>$('#'+id)
 const demoMode=new URLSearchParams(location.search).get('demo')==='1'
 const api=day=>'/api?'+new URLSearchParams({...(day?{day}:{}),demo:demoMode?'1':'0'})
 const theme=el('theme'), modal=$('dialog'), form=$('form')
-theme.value=localStorage.theme||'retro'
-const system=matchMedia('(prefers-color-scheme: dark)')
-function colors(){
- document.documentElement.classList.toggle('retro',theme.value==='retro')
- document.documentElement.classList.toggle('dark',theme.value==='dark'||theme.value==='auto'&&system.matches)
-}
+theme.value=localStorage.theme==='dark'?'dark':'light'
+function colors(){document.documentElement.classList.toggle('dark',theme.value==='dark')}
 theme.onchange=()=>{localStorage.theme=theme.value;colors()}
-system.onchange=colors
 colors()
 let page='daily',db,home=false,range=0,busy=false,edit
 const shift=(d,n)=>new Date(Date.parse(d)+86400000*n).toISOString().slice(0,10)
@@ -79,7 +74,8 @@ function render(){
    (closed?'<s>'+esc(t.title)+'</s>':esc(t.title))+'<small>'+[t.project==='Личное'?'':esc(t.project),state,t.locked&&!closed&&!t.assignable?'Только чтение':'',t.due?'Срок '+fmt(t.due):'',t.done?fmt(t.done):''].filter(Boolean).join(' · ')+'</small>'+(assign+'<button class="linkBook" data-book="'+t.id+'">＋ Конспект</button>'+related)+'</div>'+
    '<button data-move="'+t.id+'" '+(t.locked||db.live&&!db.writable?'disabled':'')+'>'+(t.plan?fmt(t.plan):'Без даты')+'</button></article>'
  }
- el('results').innerHTML='<div class="row summary">Выполнено '+done+' из '+selected.length+'<progress max="'+(selected.length||1)+'" value="'+done+'"></progress></div><div class="grid">'+
+ const carry=db.live&&!home&&day===today?tasks.filter(t=>t.state===' '&&t.plan&&t.plan<today).sort((a,b)=>a.plan.localeCompare(b.plan)):[]
+ el('results').innerHTML='<div class="row summary">Выполнено '+done+' из '+selected.length+'<progress max="'+(selected.length||1)+'" value="'+done+'"></progress></div>'+(carry.length?'<section><h2>Перенести запланированное · '+carry.length+'</h2>'+carry.map(row).join('')+'</section>':'')+'<div class="grid">'+
  (['Задачи','Обучение']).map((name,i)=>{
   const list=selected.filter(t=>isStudy(t)===Boolean(i))
   return '<section><h2>'+name+' · '+list.length+'</h2>'+(list.map(row).join('')||'<small>Задач нет</small>')+'</section>'
@@ -124,11 +120,13 @@ function openForm(op,t,p=0,book){
 }
 async function request(day='',q){
  if(busy)return
+ if(day&&!q&&db?.live){db={...db,day};render();return}
  busy=true
  el('notice').textContent=q?'Сохраняется…':'Обновление…'
  el('cancel').disabled=el('save').disabled=true
  try{
   const res=await fetch(api(day),{headers:{'X-Demo':'1'},method:q?'POST':'GET',body:JSON.stringify(q)})
+  if(res.status===507){$('form p').textContent=el('notice').textContent='Нет свободных файлов Google Drive. Черновик оставлен открытым.';return}
   if(res.status===422){el('notice').textContent='Проверьте разметку файлов проектов и конспектов в Obsidian. Запись остановлена.';return}
   if(res.status===409){
    if(q.op!=='book')modal.close()
@@ -289,20 +287,20 @@ function showBooks(){
  const query=el('findBook').value.trim().toLowerCase()
  const items=db.books.filter(n=>(!relatedTask||linked(n,relatedTask))&&n.raw.toLowerCase().includes(query))
  el('books').innerHTML=bookCards(items)||
- '<p>'+(query?'Ничего не найдено':db.synced?'Конспекты сохраняются в «Конспекты.md»':'Здесь появятся конспекты проектов.')+'</p>'
+ '<p>'+(query?'Ничего не найдено':db.individual?'Каждый конспект сохраняется в папке проекта в Obsidian.':db.synced?'Конспекты сохраняются в «Конспекты.md»':'Здесь появятся конспекты проектов.')+'</p>'
 }
 function bookCards(items){
  return items.map((n,i)=>'<details '+(!i?'open':'')+'><summary>'+esc(n.subject)+'<small>'+
  esc([n.project,n.step,n.tags].filter(Boolean).join(' · '))+'</small></summary>'+
  (n.body===null?'<small>Структура файла изменилась. Только чтение.</small>':'<button class="linkBook" data-edit-book="'+db.books.indexOf(n)+'">Редактировать</button>')+
- '<p>'+esc(n.raw)+'</p><small>'+esc(db.synced?'Конспекты.md':n.file)+'</small></details>').join('')
+ '<p>'+esc(n.raw)+'</p><small>'+esc(n.path||(db.synced?'Конспекты.md':n.file))+'</small></details>').join('')
 }
 el('findBook').oninput=showBooks
 el('newBook').onclick=()=>openForm('book')
 modal.oncancel=e=>{if(busy)e.preventDefault()}
 
 const ranks=['Рекрут','Страж','Рыцарь','Герой','Легенда','Властелин','Божество','Титан']
-const isStudy=t=>['AI','AQA','Обучение'].includes(t.project)
+const isStudy=t=>(!!t.study||['AI','AQA','Обучение'].includes(t.project))
 const taskXP=2,starXP=50
 function rankFor(tasks){
  const xp=tasks.filter(t=>isStudy(t)&&t.state==='x').length*taskXP
@@ -547,82 +545,4 @@ window.addEventListener('focus',autoUpdate)
 
 request()
 
-
-// Рисуем панораму в пиксельной сетке при изменении размера.
-function landscape(){
- const canvas=$('canvas')
- if(!canvas.clientWidth)return
- const w=canvas.width=Math.round(canvas.clientWidth*.9),h=canvas.height=Math.round(canvas.clientHeight*.9)
- const c=canvas.getContext('2d'), horizon=Math.floor(h*.66)
- let seed=79
- const rand=()=> (seed=seed*16807%2147483647)/2147483647
- function gradient(g,stops){
-  stops.forEach(([at,color])=>g.addColorStop(at,color))
-  c.fillStyle=g
- }
- gradient(c.createLinearGradient(0,0,0,horizon),[[0,'#10074f'],[.32,'#3521c3'],[.54,'#495cff'],[.8,'#a297ff'],[.96,'#ffdae8'],[1,'#fffbea']])
- c.fillRect(0,0,w,horizon)
- for(let i=0;i<w*.17;i++){
-  c.fillStyle='rgba(245,251,255,'+rand()*.8+')'
-  c.fillRect(rand()*w,rand()*horizon*.8,1,1)
- }
- function star(x,y,r){
-  gradient(c.createRadialGradient(x,y,0,x,y,r),[[0,'white'],[.15,'#e0ffff99'],[1,'#aabbff00']])
-  c.fillRect(x-r,y-r,2*r,2*r)
-  c.fillStyle='white'
-  c.fillRect(x-.5,y-r,1,2*r)
-  c.fillRect(x-r,y-.5,r*2,1)
- }
- star(w*.52,h*.29,5)
- function face(color,...points){
-  c.beginPath()
-  points.forEach(([x,y])=>c.lineTo(x,y))
-  c.closePath()
-  c.fillStyle=color
-  c.fill()
- }
- for(let i=0;i<60;i++){
-  const x=rand()*w,s=rand()*h*.07
-  face('#7774c65c',[x-2*s,horizon],[x,horizon-s],[x+3*s,horizon])
- }
- const x=w*.69,y=h*.13,b=h*.14
- face('#1c1079',[x,y],[x+b,horizon],[x-b,horizon])
- face('#eceaff',[x,y],[x-b,horizon],[x-b*.55,horizon])
- face('#8874fe',[x,y],[x-b*.55,horizon],[x-b*.15,horizon])
- face('#090743',[x,y],[x+b*.25,horizon],[x+b,horizon])
- face('#5440dc',[x+b*1.6,h*.4],[x+b*1.1,horizon],[x+b*2.3,horizon])
- face('#ffebfb',[x+b*1.6,h*.4],[x+b*1.1,horizon],[x+b*1.5,horizon])
- const cx=w*.26,cy=h*.438,r=h*.185
- c.save()
- c.translate(cx,cy)
- c.beginPath()
- c.arc(0,0,r,0,Math.PI*2)
- c.clip()
- gradient(c.createLinearGradient(0,-r,0,r),[[0,'#fff'],[.05,'#726aff'],[.18,'#110944'],[.38,'#515bea'],[.5,'#fefbff'],[.52,'#fff0eb'],[.53,'#070531'],[.63,'#291db1'],[.81,'#abbaff'],[.94,'#392caa'],[1,'#fff']])
- c.fillRect(-r,-r,r*2,r*2)
- for(let i=0;i<150;i++){
-  c.fillStyle='rgba(255,255,255,'+rand()*.5+')'
-  c.fillRect((rand()*2-1)*r,rand()*.85*r+.08*r,rand()*r*.35,.8)
- }
- gradient(c.createRadialGradient(0,0,0,0,0,r),[[0,'#fff0'],[.65,'#09004000'],[.92,'#130838aa'],[1,'#f4ffff']])
- c.fillRect(-r,-r,2*r,2*r)
- c.restore()
- star(cx-r*.54,cy-r*.67,r*.47)
- // Вода отражает полосы неба со сдвигом по горизонтали.
- const mirror=document.createElement('canvas')
- mirror.width=w;mirror.height=horizon
- mirror.getContext('2d').drawImage(canvas,0,0)
- for(let i=0;i<h-horizon;i++){
-  const t=i/(h-horizon),sy=Math.max(0,horizon-1-Math.round(i*1.32))
-  c.drawImage(mirror,0,sy,w,1,0,horizon+i,w,1)
-  for(let j=0;j<w;){
-   const len=Math.ceil(2+rand()*(4+t*28)),offset=Math.round((rand()-.5)*(3+t*45))
-   c.drawImage(mirror,j+offset,sy,len,1,j,horizon+i,len,1)
-   c.fillStyle=rand()<.2?'rgba(227,242,255,'+rand()*.6+')':'rgba(11,4,119,'+(rand()*.48+t*.22)+')'
-   c.fillRect(j,horizon+i,len,1)
-   j+=len
-  }
- }
-}
-new ResizeObserver(landscape).observe($('canvas'))
 

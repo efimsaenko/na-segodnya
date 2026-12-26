@@ -8,7 +8,7 @@ function wrap(file,exports){
 }
 const implementation=wrap('notebooks','catalog,notebooks')+
  'const seedsCatalog=catalog\n'+wrap('projects','deriveProgress,projectStore')+wrap('demo','demo,today')
-const worker=read('pages.mjs')+'\n'+read('tasks.mjs')+'\n'+read('google.mjs')+'\n'+read('worker.mjs').replace('/* ASSETS */{}',()=>JSON.stringify(assets)).replace('/* ADAPTER */',()=>implementation)
+const worker=read('folders.mjs')+'\n'+read('pages.mjs')+'\n'+read('tasks.mjs')+'\n'+read('google.mjs')+'\n'+read('worker.mjs').replace('/* ASSETS */{}',()=>JSON.stringify(assets)).replace('/* ADAPTER */',()=>implementation)
 mkdirSync('dist/server',{recursive:true})
 mkdirSync('dist/.openai',{recursive:true})
 copyFileSync('.openai/hosting.json','dist/.openai/hosting.json')

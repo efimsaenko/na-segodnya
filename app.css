@@ -1,6 +1,6 @@
 *{box-sizing:border-box}
 :root{--bg:white;--ink:#262729;--soft:#f5f5f5;--line:#0002;--green:#007a10;--on:white;--tint:#e8f7e8;--muted:#616268}
-.dark{color-scheme:dark;--bg:#0f1011;--ink:#ececed;--soft:#1c1e21;--line:#fff3;--green:#2fbf50;--on:#04140a;--tint:#193422;--muted:#adb0b7}
+.dark{color-scheme:dark;--bg:#000;--ink:#ececed;--soft:#1c1e21;--line:#fff3;--green:#2fbf50;--on:#04140a;--tint:#193422;--muted:#adb0b7}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Inter,system-ui,sans-serif;overflow-wrap:anywhere}
 header,main{max-width:1060px;margin:auto;padding:16px}
 header,.row,article,#ranges{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -53,22 +53,8 @@ section{padding:14px}
 #query{flex-basis:100%}
 #dates>*{padding-inline:7px;font-size:14px}
 }
-canvas{display:none}
-.retro{--ink:#191845;--muted:#51547a;--line:#bfc2e5;--soft:#eff0ff;--green:#4230bd;--tint:#e3e6ff}
-.retro body{background:linear-gradient(#d4d8ff,#f6f7ff 560px);min-height:100vh}
-.retro header{background:#f8f9ff;border-radius:0 0 20px 20px}
-.retro #hero{position:relative;align-items:flex-start;height:clamp(184px,23vw,240px);border-radius:24px;padding:16px;margin-bottom:16px;background:#181166;box-shadow:0 6px 16px #22188924}
-.retro canvas{display:block;position:absolute;inset:0;width:100%;height:100%;border-radius:inherit;image-rendering:pixelated}
-.retro h1{position:relative;color:white;text-shadow:0 2px 5px #120a61;margin:0 auto 0 0}
-.retro #refresh,.retro #hero .primary{position:relative;background:#f6f6ff;color:#221878;border:1px solid #abaaff}
-.retro #refresh{width:44px}
-.retro section,.retro #week{box-shadow:inset 0 1px white,0 5px 16px #2722750b;border:1px solid var(--line)}
-.retro article{border:1px solid #dadcf7}
-.retro #week [aria-pressed=true],.retro .primary,.retro [aria-pressed=true]{background:linear-gradient(#5541d7,#31209e)}
 :focus-visible{outline:3px solid var(--green);outline-offset:2px;box-shadow:0 0 0 6px var(--bg)}
 @media(max-width:760px){
- .retro #hero{padding:10px 14px}
- .retro h1{font-size:26px}
 }
 html{scroll-padding-bottom:100px}
 main{padding-bottom:calc(112px + env(safe-area-inset-bottom))}
@@ -79,12 +65,10 @@ header small{background:var(--soft);border-radius:8px;padding:4px 9px}
 nav{display:grid;grid-template-columns:repeat(4,1fr);position:fixed;bottom:0;inset-inline:0;margin:auto;max-width:680px;background:var(--bg);border:1px solid var(--line);border-bottom:none;box-shadow:0 -4px 24px #1514450d;z-index:3;padding:6px 6px calc(6px + env(safe-area-inset-bottom));border-radius:24px 24px 0 0}
 nav button{display:grid;justify-items:center;gap:4px;border:0;color:var(--muted);font-size:clamp(11px,3vw,14px);padding:8px 0}
 nav svg{width:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-nav button[aria-pressed=true],.retro nav button[aria-pressed=true]{background:var(--tint);color:var(--green);border-radius:17px;font-weight:750}
+nav button[aria-pressed=true]{background:var(--tint);color:var(--green);border-radius:17px;font-weight:750}
 #actions{margin:0 0 16px}
 #newBook{color:var(--green);border-radius:24px;padding-inline:18px}
-.retro #hero.plain{height:auto;background:none;padding:0;box-shadow:none}
-.plain h1,.retro .plain h1{color:var(--ink);text-shadow:none}
-.retro .plain canvas{display:none}
+.plain h1{color:var(--ink);text-shadow:none}
 #prefs,#shelf{max-width:740px;margin:auto}
 #prefs h2+label+h2{margin-top:24px;border-top:1px solid var(--line);padding-top:20px}
 #findBook{width:100%}

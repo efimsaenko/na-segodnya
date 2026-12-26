@@ -5,7 +5,7 @@ if(!(Test-Path .site-work/.openai/hosting.json)){
  New-Item -ItemType Directory -Force .site-work/.openai | Out-Null
  '{}' | Set-Content .site-work/.openai/hosting.json
 }
-Copy-Item -Path app.css,app.js,index.html,demo.mjs,notebooks.mjs,projects.mjs,hosting/build.mjs,hosting/worker.mjs,hosting/google.mjs,hosting/pages.mjs,hosting/tasks.mjs -Destination .site-work
+Copy-Item -Path app.css,app.js,index.html,demo.mjs,notebooks.mjs,projects.mjs,hosting/build.mjs,hosting/worker.mjs,hosting/google.mjs,hosting/folders.mjs,hosting/pages.mjs,hosting/tasks.mjs -Destination .site-work
 Set-Location .site-work
 $manifest=Get-Content .openai/hosting.json -Raw | ConvertFrom-Json
 $manifest | Add-Member -NotePropertyName r2 -NotePropertyValue BUCKET -Force

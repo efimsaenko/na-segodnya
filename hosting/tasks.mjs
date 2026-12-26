@@ -1,3 +1,4 @@
+const driveCache=new Map()
 const taskLine=/^(\s*(?:[-*+]|\d+[.)])\s+\[)(.)(\]\s+)(.+)$/u
 const dateOK=d=>typeof d==='string'&&(d===''||/^20\d\d-\d\d-\d\d$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d)
 const dateTag=(emoji,date)=>date?' '+emoji+' '+date:''
@@ -56,19 +57,30 @@ async function driveTasks(req,env){
  const q=post?await req.json():null
  const day=q?.day||url.searchParams.get('day')||today
  if(!dateOK(day))return reply({},400)
- async function read(v,fileId=taskId){
+ const sources=probe?[]:JSON.parse(env.DRIVE_SOURCES||'[]')
+ const individual=!probe&&!!env.DRIVE_NOTES_ROOT
+ const inventory=individual||sources.length?await driveIndex(auth):new Map()
+ async function read(v,fileId=taskId,fresh=false){
+  const checksum=inventory.get(fileId)?.md5Checksum
+  const cachedFile=driveCache.get(fileId)
+  if(!fresh&&checksum&&cachedFile?.checksum===checksum&&cachedFile.v===v)return cachedFile
   if(local)return env.localRead()
   const version=v.split('-')[0]
-  const meta=await fetch(google+'/drive/v2/files/'+encodeURIComponent(fileId)+'?fields=etag,md5Checksum,version',{headers:auth,cache:'no-store',redirect:'error'})
+  const [meta,res]=await Promise.all([fetch(google+'/drive/v2/files/'+encodeURIComponent(fileId)+'?fields=etag,md5Checksum,version',{headers:auth,cache:'no-store',redirect:'error'}),
+   fetch(google+'/drive/'+version+'/files/'+encodeURIComponent(fileId)+'?alt=media',{headers:auth,cache:'no-store',redirect:'error'})])
   if(!meta.ok)throw Error('metadata')
   const info=await meta.json()
-  const res=await fetch(google+'/drive/'+version+'/files/'+encodeURIComponent(fileId)+'?alt=media',{headers:auth,cache:'no-store',redirect:'error'})
   if(!res.ok){if(res.status===401)cached=null;throw Error('read')}
   const bytes=await res.arrayBuffer()
   if(bytes.byteLength>512000)throw Error('size')
   const text=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes)
   if(info.md5Checksum!==createHash('md5').update(new Uint8Array(bytes)).digest('hex'))throw Error('metadata changed')
-  return {text,version:hashText(text),etag:info.etag,v}
+  const record={text,version:hashText(text),etag:info.etag,v,checksum:info.md5Checksum}
+  if(inventory.size){
+   if(driveCache.size>=128)driveCache.delete(driveCache.keys().next().value)
+   driveCache.set(fileId,record)
+  }
+  return record
  }
  async function patch(current,text,etag,fileId=taskId){
   if(local)return env.localWrite(text,etag)
@@ -82,19 +94,24 @@ async function driveTasks(req,env){
   })
  }
  const gate='drive/validated-etag-v1'
- let verified=await env.BUCKET.get(gate)
- let current=await read(verified?await verified.text():'v3')
  const key='workspace/'+fileId
- const obj=await env.BUCKET.get(key)
+ let [verified,obj]=await Promise.all([env.BUCKET.get(gate),env.BUCKET.get(key)])
+ const mode=verified?await verified.text():'v3'
  let state=obj?await obj.json():{files:[],links:{}}
  const ids=!probe&&env.DRIVE_PROJECTS_ID&&env.DRIVE_BOOKS_ID?[env.DRIVE_PROJECTS_ID,env.DRIVE_BOOKS_ID]:[]
- const pages=await Promise.all(ids.map(id=>read(current.v,id)))
+ if(individual)ids.splice(1)
+ const vault=individual?noteWorkspace(env,inventory,auth,read,patch,mode):null
+ const [documents,pages,notes]=await Promise.all([
+  Promise.all([fileId,...sources.map(s=>s.id)].map(id=>read(mode,id))),
+  Promise.all(ids.map(id=>read(mode,id))),vault?vault.load():[]
+ ])
+ let current=documents[0]
  const initial=pages.length&&!state.migrated&&pages.every((p,i)=>p.text.trimEnd()===headings[i])
 
  if(pages.length&&!initial){
   try{state=decodePages(pages.map(p=>p.text))}catch{return reply({error:'format'},422)}
  }
- const version=()=>hashText(current.version+(pages.length?pages.map(p=>p.version).join():JSON.stringify(state)))
+ const version=()=>hashText((vault?.version()||'')+documents.slice(1).map(d=>d.version).join()+current.version+(pages.length?pages.map(p=>p.version).join():JSON.stringify(state)))
  async function persist(changes){
   for(const [i,text] of changes.entries()){
    const page=pages[i]
@@ -104,7 +121,7 @@ async function driveTasks(req,env){
    const result=await patch(page,text,page.etag,ids[i])
    if(result.status===412)return false
    if(!result.ok)throw Error('save')
-   pages[i]=await read(page.v,ids[i])
+   pages[i]=await read(page.v,ids[i],true)
    if(pages[i].text!==text)return false
   }
   return true
@@ -135,9 +152,9 @@ async function driveTasks(req,env){
   if(!verified)return reply({error:'etag',report},428)
  }
  const writable=!!verified&&!!current.etag&&env.DRIVE_MODE!=='read'
- const files=new Map(state.files)
+ const files=new Map([...state.files,...notes])
  const {notebooks,projectStore,deriveProgress}=openVault(files)
- const seeds=['Личное','Обучение'].map(name=>({name,steps:[]}))
+ const seeds=[...new Set(['Личное','Обучение',...sources.map(s=>s.project),...(vault?vault.folders.values():[])])].map(name=>({name,steps:sources.filter(s=>s.project===name&&s.step).map(s=>s.step)}))
  const books=notebooks('.',seeds),cards=projectStore('.',seeds)
  if(initial&&writable&&!post){
   if(!await persist(encodePages(files,state.links)))return reply({},409)
@@ -145,32 +162,40 @@ async function driveTasks(req,env){
   await env.BUCKET.put(key,JSON.stringify({...state,migrated:true}),{onlyIf})
  }
  const before=encodePages(files,state.links)
+ function collect(index=-1,next=''){
+  return documents.flatMap((doc,p)=>{
+   const src=sources[p-1]
+   return parseTasks(index===p?next:p===0?current.text:doc.text).map(t=>({...t,p,project:src?.project||t.project,step:src?.step||'',study:!!src?.study}))
+  })
+ }
  function snapshot(){
-  const catalog=cards.list(),tasks=parseTasks(current.text)
+  const catalog=cards.list(),tasks=collect()
   const counts=new Map()
   for(const t of tasks){
    t.line=t.id
    const block=t.title.match(/\s+\^([\w-]+)$/)
-   t.id=hashText(block?'block:'+block[1]:'text:'+t.title)
+   t.id=hashText((t.p?sources[t.p-1].id+':':'')+(block?'block:'+block[1]:'text:'+t.title))
    if(block)t.title=t.title.slice(0,block.index)
    counts.set(t.id,(counts.get(t.id)||0)+1)
   }
   for(const t of tasks){
    t.assignable=counts.get(t.id)===1
-   if(!t.assignable)t.id=t.line
+   if(!t.assignable)t.id=t.p+'-'+t.line
    const link=state.links[t.id]
    if(link&&catalog.some(c=>c.name===link.project)){t.project=link.project;t.step=link.step}
    t.reopenable=t.state==='x'&&!/[🔁✅]/u.test(t.title)
   }
   deriveProgress(catalog,tasks)
-  return {tasks,catalog,books:books.list(),projects:['Актуальные задачи'],sections:[],notes:[]}
+  return {tasks,catalog,books:books.list().map(n=>({...n,path:vault?.path(n.file)})),projects:['Актуальные задачи',...sources.map(s=>s.name)],sections:[],notes:[]}
  }
  if(post){
   if(!writable)return reply({},428)
   if(q.version!==version())return reply({},409)
   const data=snapshot()
   const task=data.tasks.find(t=>t.id===q.id)
-  let next=current.text
+  const index=task?.p||0,sourceId=index?sources[index-1].id:fileId
+  const doc=index?documents[index]:current
+  let next=doc.text
   try{
    if(q.op==='book'){
     if(q.taskId&&!data.tasks.find(t=>t.id===q.taskId)?.assignable)throw Error()
@@ -192,7 +217,7 @@ async function driveTasks(req,env){
      }else if(q.op!=='move'||q.p!==0||q.step)throw Error()
     }
     if(q.op!=='assign'){
-     next=changeTask(current.text,{...q,id:task?.line},today)
+     next=changeTask(doc.text,{...q,id:task?.line},today)
      if(q.op==='add'){
       if(!parseTasks(next).some(t=>t.id==='line-'+(next.split('\n').length-2)))throw Error()
       next=next.replace(/(\r?\n)$/,' ^'+block+'$1')
@@ -202,10 +227,10 @@ async function driveTasks(req,env){
   }catch(e){return reply({},e.message==='Конфликт'?409:400)}
   if(pages.length){
    state.migrated=true
-   const preview=parseTasks(next)
+   const preview=collect(index,next)
    for(const t of preview){
     const block=t.title.match(/\s+\^([\w-]+)$/)
-    const link=state.links[hashText(block?'block:'+block[1]:'text:'+t.title)]
+    const link=state.links[hashText((t.p?sources[t.p-1].id+':':'')+(block?'block:'+block[1]:'text:'+t.title))]
     if(link)Object.assign(t,link)
    }
    for(const c of deriveProgress(cards.list(),preview)){
@@ -213,22 +238,32 @@ async function driveTasks(req,env){
     files.set(name,['# '+c.name,c.finished?'Завершён':'В работе',...c.steps.map((v,i)=>'## '+v+'\n- ['+(c.done[i]?'x':' ')+'] Этап выполнен')].join('\n\n')+'\n')
    }
   }
-  state.files=[...files]
-  if(next.length>current.text.length&&Buffer.byteLength(next)>512000)return reply({},413)
+  state.files=[...files].filter(([name])=>!individual||name.startsWith('Проект — '))
+  if(next.length>doc.text.length&&Buffer.byteLength(next)>512000)return reply({},413)
   const onlyIf=obj?{etagMatches:obj.etag}:{etagDoesNotMatch:'*'}
   if(!await env.BUCKET.put(key,JSON.stringify(state),{onlyIf}))return reply({},409)
+  if(vault){
+   if(q.op==='project')await vault.ensure(q.text)
+   if(['book','stage'].includes(q.op)){
+    const status=await vault.save(files)
+    if(status!==200)return reply({},status)
+   }
+  }
   if(pages.length){
    const after=encodePages(files,state.links)
-   if(!await persist(after.map((v,i)=>v===before[i]?pages[i].text:v)))return reply({},409)
+   if(!await persist(after.slice(0,pages.length).map((v,i)=>v===before[i]?pages[i].text:v)))return reply({},409)
   }
-  if(next!==current.text){
-   await env.BUCKET.put('drive/previous-'+fileId,current.text)
-   const result=await patch(current,next,current.etag)
+  if(next!==doc.text){
+   if(!doc.etag)return reply({},428)
+   await env.BUCKET.put('drive/previous-'+sourceId,doc.text)
+   const result=await patch(doc,next,doc.etag,sourceId)
    if(result.status===412)return reply({},409)
    if(!result.ok)throw Error('write')
-   current=await read(current.v)
-   if(current.text!==next)return reply({},409)
+   documents[index]=await read(doc.v,sourceId,true)
+   current=documents[0]
+   if(documents[index].text!==next)return reply({},409)
   }
  }
- return reply({live:true,synced:!!pages.length,local,probe,writable:writable||probe,verified:!!verified,version:version(),day,today,...snapshot()})
+ return reply({live:true,individual,synced:!!pages.length,local,probe,writable:writable||probe,verified:!!verified,version:version(),day,today,...snapshot()})
 }
+

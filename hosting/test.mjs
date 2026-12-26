@@ -89,3 +89,38 @@ live=await (await send('a')).json()
 assert.equal(live.books[0].body,'Из файла')
 assert.equal(live.catalog.find(c=>c.name==='Новый').done[0],true)
 console.log('Pages OK')
+env.DRIVE_NOTES_ROOT='notes'
+env.DRIVE_RESERVE='reserve'
+env.DRIVE_SOURCES=JSON.stringify([{id:'study',name:'Урок',project:'Курс',step:'Глава',study:true}])
+docs.study='- [ ] Повторить урок ⏳ 2020-01-02\n'
+docs.slot='reserve'
+const folder={id:'folder',name:'Курс',mimeType:'application/vnd.google-apps.folder',parents:['notes']}
+const slot={id:'slot',name:'slot-001.txt',parents:['reserve'],mimeType:'text/plain'}
+const baseFetch=globalThis.fetch
+let downloads=0
+globalThis.fetch=async(url,opts)=>{
+ if(url.includes('/files?'))return Response.json({files:[folder,...[slot,{id:'study'},{id:'projects'},{id:'fake'}].map(e=>({...e,md5Checksum:createHash('md5').update(e.id==='fake'?md:docs[e.id]).digest('hex')}))]})
+ if(url.includes('addParents=')){
+  Object.assign(slot,JSON.parse(opts.body),{parents:['folder']})
+  return Response.json(slot)
+ }
+ if(url.includes('alt=media'))downloads++
+ return baseFetch(url,opts)
+}
+live=await (await send('a')).json()
+const study=live.tasks.find(t=>t.study)
+assert.equal(study.plan,'2020-01-02')
+const count=downloads
+await send('a')
+assert.equal(downloads,count)
+await save('move',{id:study.id,p:live.catalog.findIndex(c=>c.name==='Курс'),step:'Глава',plan:'2027-01-01'})
+assert.match(docs.study,/2027-01-01/)
+await save('book',{...book,step:'Глава',taskId:study.id})
+assert.equal(slot.name,'Урок.md')
+assert.equal(live.books[0].path,'Курс/Урок.md')
+docs.slot=docs.slot.replace('Текст','Ответ')
+live=await (await send('a')).json()
+assert.equal(live.books[0].body,'Ответ')
+await save('book',{...book,step:'Глава',taskId:study.id,file:live.books[0].file,revision:live.books[0].revision,body:'Итог'})
+assert.match(docs.slot,/Итог/)
+console.log('Folders, linked sources and cache OK')

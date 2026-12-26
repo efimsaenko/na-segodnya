@@ -24,8 +24,8 @@ try{
   const page=await browser.newPage({viewport:{width,height:width===390?844:960}})
   await page.goto(url)
   await page.waitForSelector('article')
-  assert.equal(await page.inputValue('#theme'),'retro')
-  await page.screenshot({path:'docs/retro-'+width+'.png',fullPage:true})
+  assert.equal(await page.inputValue('#theme'),'light')
+  await page.screenshot({path:'docs/light-'+width+'.png',fullPage:true})
   assert.equal(await page.textContent('#points'),'0 XP')
   await page.click('[data-close="1-0"]')
   await page.waitForSelector('#points:has-text("2 XP")',{state:'attached'})
@@ -55,7 +55,7 @@ try{
   assert.equal(await page.inputValue('#theme'),'dark')
   await page.close()
  }
- for(const width of [390,1440,360,768])for(const theme of ['retro','light','dark']){
+ for(const width of [390,1440,360,768])for(const theme of ['light','dark']){
   const page=await browser.newPage({viewport:{width,height:844}})
   page.setDefaultTimeout(3500)
   const click=s=>page.locator(s).first().click()
