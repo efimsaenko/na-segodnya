@@ -10,3 +10,13 @@ dist/
 .vault-test-*/
 *.tar.gz
 .agents/
+
+# Private exports and service account credentials
+*.pem
+*.p12
+*.key
+*service-account*.json
+*service_account*.json
+credentials*.json
+**/secrets/
+*.log
