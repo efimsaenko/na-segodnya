@@ -12,7 +12,7 @@ export function server(root,driveDir,workspace){
   if(req.headers.host!==host||req.headers['sec-fetch-site']==='cross-site')return deny()
   try{
    const url=new URL(req.url,'http://'+host)
-   const type={'/icon.svg':'image/svg+xml','/apple-touch-icon.png':'image/png','/':'text/html','/app.js':'text/javascript','/app.css':'text/css'}[url.pathname]
+   const type={'/icon.svg':'image/svg+xml','/ranks.jpg':'image/jpeg','/apple-touch-icon.png':'image/png','/':'text/html','/app.js':'text/javascript','/app.css':'text/css'}[url.pathname]
    if(type&&req.method==='GET'){
     res.setHeader('Content-Type',type+'; charset=utf-8')
     return res.end(readFileSync(new URL('.'+(url.pathname==='/'?'/index.html':url.pathname),import.meta.url)))

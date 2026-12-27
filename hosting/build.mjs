@@ -1,6 +1,7 @@
 import {readFileSync,writeFileSync,mkdirSync,copyFileSync} from 'node:fs'
 const read=f=>readFileSync(f,'utf8').replace(/^\uFEFF/,'')
 const assets=Object.fromEntries(['index.html','app.css','app.js','icon.svg'].map(f=>[f==='index.html'?'/':'/'+f,read(f)]))
+assets['/ranks.jpg']=readFileSync('ranks.jpg').toString('base64')
 assets['/apple-touch-icon.png']=readFileSync('apple-touch-icon.png').toString('base64')
 // Reuse the local Markdown adapter with request-scoped virtual files.
 function wrap(file,exports){

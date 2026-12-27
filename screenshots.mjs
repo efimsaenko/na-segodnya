@@ -5,8 +5,8 @@ import {once} from 'node:events'
 import assert from 'node:assert/strict'
 const srv=createServer((req,res)=>{
  const f=req.url.slice(1)||'index.html'
- if(!['index.html','app.js','app.css','icon.svg','apple-touch-icon.png'].includes(f)){res.writeHead(404);res.end();return}
- res.setHeader('content-type',({js:'text/javascript',css:'text/css',html:'text/html',svg:'image/svg+xml',png:'image/png'})[f.split('.').pop()])
+ if(!['index.html','app.js','app.css','icon.svg','ranks.jpg','apple-touch-icon.png'].includes(f)){res.writeHead(404);res.end();return}
+ res.setHeader('content-type',({js:'text/javascript',css:'text/css',html:'text/html',svg:'image/svg+xml',jpg:'image/jpeg',png:'image/png'})[f.split('.').pop()])
  res.end(fs.readFileSync('docs/'+f))
 }).listen(0,'127.0.0.1')
 await once(srv,'listening')
@@ -38,6 +38,10 @@ try{
  await p.click('#settings')
  await p.selectOption('#theme','dark')
  await shot('account')
+ await p.click('#rankButton')
+ assert.equal(await p.locator('#ladder .outfit').count(),8)
+ await shot('ranks')
+ await p.click('#rankClose')
  await p.click('#home')
  await p.click('#completed')
  await shot('history')

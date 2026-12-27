@@ -1,7 +1,7 @@
 import {readFileSync,writeFileSync,mkdirSync,copyFileSync} from 'node:fs'
 const read=f=>readFileSync(f,'utf8').replace(/^\uFEFF/,'')
 mkdirSync('docs',{recursive:true})
-for(const f of ['icon.svg','apple-touch-icon.png','app.css'])copyFileSync(f,'docs/'+f)
+for(const f of ['icon.svg','ranks.jpg','apple-touch-icon.png','app.css'])copyFileSync(f,'docs/'+f)
 const html=read('index.html').replaceAll('="/','="./').replace('</header>','<small>Демо · Данные в браузере</small></header>').replace('<title>','<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; connect-src \'none\'; object-src \'none\'; base-uri \'none\'"><title>')
 writeFileSync('docs/index.html',html)
 function wrap(file,exports){

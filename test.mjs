@@ -38,6 +38,19 @@ try{
    const r=await page.evaluate(n=>rankFor([...Array(n).fill({project:'AQA',state:'x'}),{project:'Личное',state:'x'}]),n)
    assert.deepEqual([r.tier,r.stars,r.xp],[tier,stars,2*n])
   }
+ await page.evaluate(async()=>{
+  const img=new Image()
+  img.src='/'+'ranks.jpg'
+  await img.decode()
+  const original=db.tasks
+  try{
+   for(const tier of [0,1,2,3,4,5,6,7,0]){
+    db.tasks=[...Array(tier*125).fill({study:true,state:'x'}),{state:'x'},{state:' '}]
+    showRank()
+    if(!document.querySelector('#cat.tier'+tier)||el('points').textContent!==tier*250+' XP')throw Error('tier '+tier)
+   }
+  }finally{db.tasks=original;showRank()}
+ })
   await page.focus('#daily')
   await page.keyboard.press('Tab')
   await page.keyboard.press('Enter')

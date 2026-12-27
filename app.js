@@ -320,6 +320,7 @@ async function request(day='',q){
     const next=rankFor(db.tasks)
     const delta=next.xp-previous.xp
     if(delta)el('notice').textContent+=' · '+(delta>0?'+':'')+delta+' XP'
+    if(next.tier>previous.tier)el('notice').textContent+=' · Кот получил «'+outfits[next.tier]+'»'
     if(next.tier!==previous.tier||next.stars!==previous.stars)el('notice').textContent+=' · '+next.name+(next.top?'':' '+next.stars+' ★')
    }
   }
@@ -462,6 +463,7 @@ el('newBook').onclick=()=>openForm('book')
 modal.oncancel=e=>{if(busy)e.preventDefault()}
 
 const ranks=['Рекрут','Страж','Рыцарь','Герой','Легенда','Властелин','Божество','Титан']
+const outfits=['Плащ путешественника','Шляпа лучника','Стальные латы','Львиные наплечники','Шляпа мага','Рубиновая корона','Крылатая диадема','Шлем Титана']
 const isStudy=t=>(!!t.study||['AI','AQA','Обучение'].includes(t.project))
 const taskXP=2,starXP=50
 function rankFor(tasks){
@@ -475,7 +477,11 @@ function rankFor(tasks){
 function showRank(){
  const r=rankFor(db.tasks)
  const label=r.name+(r.top?'':' · '+r.stars+' из 5 звёзд')+' · '+r.xp+' XP'
- el('rankButton').setAttribute('aria-label','Мой ранг · '+label)
+ const upgrade=r.top?'Все комплекты открыты':((r.tier+1)*5*starXP-r.xp)+' XP до ранга «'+ranks[r.tier+1]+'»'
+ el('cat').className='outfit tier'+r.tier
+ el('gear').textContent=outfits[r.tier]
+ el('upgrade').textContent=upgrade+' ›'
+ el('rankButton').setAttribute('aria-label','Экипировка кота · '+label+' · '+outfits[r.tier]+' · '+upgrade)
  el('rankButton').title=label
  el('points').textContent=r.xp+' XP'
  el('rankName').textContent=r.name
@@ -483,7 +489,7 @@ function showRank(){
  el('rankSummary').textContent=label
  el('rankBar').value=r.top?starXP:r.xp%starXP
  el('rankNext').textContent=r.top?'Высший ранг достигнут':r.remaining+' XP до '+(r.stars===5?'ранга «'+ranks[r.tier+1]+'»':'следующей звезды')
- el('ladder').innerHTML=ranks.map((name,i)=>'<li '+(i===r.tier?'aria-current="step"':'')+'><span>'+name+'</span><span>'+i*5*starXP+' XP</span></li>').join('')
+ el('ladder').innerHTML=ranks.map((name,i)=>'<li '+(i===r.tier?'aria-current="step"':'')+'><span aria-hidden="true" class="outfit tier'+i+'"></span><span>'+name+'<small>'+outfits[i]+'</small></span><span>'+i*5*starXP+' XP</span></li>').join('')
 }
 el('rankButton').onclick=()=>{if(db)el('rankInfo').showModal()}
 el('rankClose').onclick=()=>el('rankInfo').close()

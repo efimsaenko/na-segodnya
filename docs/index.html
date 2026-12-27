@@ -10,7 +10,7 @@
 </nav>
 <main><div class="row" id="hero"><h1></h1></div>
 <div class="row" id="actions"><button class="primary" id="add">＋ Задача</button><button id="newBook">＋ Конспект</button></div>
-<section id="prefs" hidden><h2>Прогресс обучения</h2><button id="rankButton" aria-haspopup="dialog"><svg viewBox="0 0 32 36" aria-hidden="true"><path fill="currentColor" d="M16 1 31 8 28 25 16 35 4 25 1 8Z"/><path fill="var(--on)" d="m16 7 3 7 8 1-6 5 1 7-6-4-6 4 1-7-6-5 8-1Z"/></svg><span><b id="rankName"></b> <span id="points"></span><span id="rankStars"></span></span></button><h2>Оформление</h2>
+<section id="prefs" hidden><h2>Прогресс обучения</h2><button id="rankButton" aria-haspopup="dialog"><span id="cat" class="outfit" aria-hidden="true"></span><span><b id="rankName"></b> <span id="points"></span><span id="rankStars"></span><span id="gear"></span><small id="upgrade"></small></span></button><h2>Оформление</h2>
 <label>Тема<select aria-label="Тема" id="theme"><option value="light">Белая</option><option value="dark">Чёрная</option></select></label>
 <div id="habitSettings">
 <h2>Рутина</h2>
@@ -51,12 +51,11 @@
 </fieldset>
 <p role="alert"></p><div class="row"><button id="cancel" type="button">Отмена</button><button class="primary" id="save">Сохранить</button></div>
 </form></dialog><dialog id="rankInfo" aria-labelledby="rankTitle">
-<div class="row"><h2 id="rankTitle">Прогресс обучения</h2><button id="rankClose" aria-label="Закрыть">✕</button></div>
+<div class="row"><h2 id="rankTitle">Экипировка кота</h2><button id="rankClose" aria-label="Закрыть">✕</button></div>
 <strong id="rankSummary"></strong>
 <progress id="rankBar" max="50" aria-label="Прогресс до следующей звезды"></progress>
 <small id="rankNext"></small>
-<p>За закрытую задачу в учебном проекте начисляется 2 XP, в том числе без этапа. При повторном открытии эти очки снимаются. Обычные задачи опыта не дают.</p>
-<p>Каждые 25 учебных задач (50 XP) — новая звезда. После пяти звёзд начинается следующий ранг.</p>
+<p>Только учебные задачи дают 2 XP. Откроешь задачу снова — опыт вернётся к прежнему значению. Каждые 25 задач дают звезду, каждые 125 — новый комплект.</p>
 <ol id="ladder"></ol></dialog><dialog id="routineDialog" aria-labelledby="routineTitle">
 <div class="row"><h2 id="routineTitle">Рутина</h2><button id="closeRoutine" aria-label="Закрыть рутину">✕</button></div>
 <small id="routineDate"></small>
