@@ -573,7 +573,7 @@ el('workspace').addEventListener('click',e=>{
 const habitNames={sport:'Спорт',study:'Учёба',english:'Английский'}
 function routineData(){
  if(db.live)return db.routine
- return JSON.parse(localStorage['routine.'+db.day]||'{"steps":0,"entries":[]}')
+ return JSON.parse(localStorage['routine.'+db.day]||'{"entries":[]}')
 }
 function renderRoutine(){
  const panel=el('routine')
@@ -581,7 +581,6 @@ function renderRoutine(){
  if(panel.hidden)return
  const daily=routineData()
  el('routineDate').textContent=fmt(db.day)
- if(document.activeElement!==el('stepsCount')&&!el('stepsCount').dataset.dirty)el('stepsCount').value=daily.steps||''
  el('habits').innerHTML=Object.entries(habitNames).map(([field,name])=>'<button data-habit="'+field+'" aria-pressed="'+!!daily[field]+'">'+(daily[field]?'✓ ':'')+name+'</button>').join('')
  const log=el('messages')
  log.replaceChildren(...daily.entries.map(value=>{const p=document.createElement('p');p.textContent=value;return p}))
@@ -597,15 +596,6 @@ function routineInput(field,value){
  renderRoutine()
  return true
 }
-el('stepsCount').oninput=e=>e.target.dataset.dirty='1'
-el('recordSteps').onclick=()=>{
- const f=el('stepsCount')
- if(f.value!==''&&f.reportValidity()&&routineInput('steps',Number(f.value))){
-  delete f.dataset.dirty
-  f.blur()
-  el('recordSteps').textContent='✓ Шаги'
- }
-}
 el('habits').onclick=e=>{
  const field=e.target.dataset.habit
  if(field)routineInput(field,!routineData()[field])
@@ -615,6 +605,29 @@ el('sendEntry').onclick=()=>{
  if(input.value.trim()&&routineInput('entry',input.value.trim()))input.value=''
 }
 el('quick').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();el('sendEntry').click()}}
+// Cancel the second tap before Safari can zoom or activate a newly exposed row.
+let touchStart,previousTap
+function resetTouch(){touchStart=previousTap=null}
+document.addEventListener('touchstart',event=>{
+ if(event.touches.length!==1){resetTouch();return}
+ const t=event.touches[0]
+ touchStart={x:t.clientX,y:t.clientY,id:t.identifier,time:performance.now()}
+},{capture:true,passive:true})
+document.addEventListener('touchmove',event=>{
+ const t=event.touches[0]
+ if(!touchStart||event.touches.length!==1||Math.hypot(t.clientX-touchStart.x,t.clientY-touchStart.y)>12)resetTouch()
+},{capture:true,passive:true})
+document.addEventListener('touchcancel',resetTouch,{capture:true,passive:true})
+document.addEventListener('touchend',event=>{
+ const start=touchStart,t=event.changedTouches[0],time=performance.now()
+ touchStart=null
+ if(!start||event.touches.length||!t||t.identifier!==start.id||time-start.time>400){resetTouch();return}
+ const prev=previousTap
+ previousTap={x:t.clientX,y:t.clientY,time}
+ if(prev&&time-prev.time<420&&Math.hypot(t.clientX-prev.x,t.clientY-prev.y)<34&&event.cancelable){
+  event.preventDefault()
+ }
+},{capture:true,passive:false})
 let lastTap
 document.addEventListener('click',event=>{
  if(!event.isTrusted||event.detail===0||!(event.pointerType==='touch'||event.sourceCapabilities?.firesTouchEvents))return

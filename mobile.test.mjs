@@ -1,4 +1,4 @@
-import {chromium} from 'playwright-core'
+import {chromium,webkit} from 'playwright-core'
 import {server} from './server.mjs'
 import {once} from 'node:events'
 import assert from 'node:assert/strict'
@@ -6,7 +6,7 @@ import fs from 'node:fs'
 const root=fs.mkdtempSync('.vault-test-')
 const srv=server(root).listen(0,'127.0.0.1')
 await once(srv,'listening')
-const b=await chromium.launch({channel:'chrome'})
+const b=process.env.TEST_WEBKIT?await webkit.launch():await chromium.launch({channel:'chrome'})
 try{
  const p=await b.newPage({viewport:{width:375,height:812},isMobile:true,hasTouch:true})
  p.setDefaultTimeout(5000)
@@ -14,7 +14,7 @@ try{
  const db=await (await fetch(url+'/api',{headers:{'X-Demo':'1'}})).json()
  db.live=true
  db.writable=true
- db.routine={steps:0,entries:[]}
+ db.routine={entries:[]}
  let writes=0,fail=true
  const errors=[]
  p.on('pageerror',e=>errors.push(e.message))
@@ -38,10 +38,9 @@ try{
  await check.evaluate(e=>e.scrollIntoView({block:'center'}))
  const pos=await check.boundingBox()
  for(let n=0;n<2;n++)await p.touchscreen.tap(pos.x+18,pos.y+20)
- console.log(errors,pos,writes)
+
  await check.waitFor({state:'hidden'})
- await p.locator('#stepsCount').fill('2400')
- await p.locator('#recordSteps').tap()
+ await p.locator('[data-habit=sport]').tap()
  await p.locator('#settings').tap()
  assert.equal(writes,1)
  release()
@@ -50,13 +49,18 @@ try{
  await p.click('#retry')
  await p.waitForFunction(()=>sessionStorage.getItem('today.pending.v1')===null)
  assert.equal(writes,3)
- assert.equal(db.routine.steps,2400)
+ assert.equal(db.routine.sport,true)
  await p.click('#home')
  assert.equal(await check.count(),0)
  await p.click('#completed')
  await check.waitFor()
  await p.click('#toToday')
- assert.equal(await p.inputValue('#stepsCount'),'2400')
+ assert.equal(await p.locator('#stepsCount').count(),0)
+ assert.equal(await p.getAttribute('[data-habit=sport]','aria-pressed'),'true')
+ await p.evaluate(()=>{window.taps=[];document.addEventListener('touchend',e=>window.taps.push(e.defaultPrevented))})
+ const title=await p.locator('h1').boundingBox()
+ for(let n=0;n<2;n++)await p.touchscreen.tap(title.x+15,title.y+12)
+ assert.deepEqual(await p.evaluate(()=>window.taps),[false,true])
  assert.equal(await p.evaluate(()=>visualViewport.scale),1)
  assert.deepEqual(errors,[])
  console.log('Mobile queue OK')

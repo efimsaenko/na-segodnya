@@ -1,10 +1,9 @@
 const dailyStart='<!-- today:routine -->',dailyEnd='<!-- /today:routine -->'
 const habits={sport:'Спорт',study:'Учёба',english:'Английский'}
 function parseRoutine(text){
- const data={steps:0,sport:false,study:false,english:false,entries:[]}
+ const data={sport:false,study:false,english:false,entries:[]}
  if(!text.includes(dailyStart))return data
  const body=text.split(dailyStart)[1].split(dailyEnd)[0]
- data.steps=Number(body.match(/^Шаги: (\d+)/m)?.[1]||0)
  for(const [key,label] of Object.entries(habits))data[key]=body.includes('- [x] '+label)
  data.entries=body.split(/\r?\n/).filter(l=>l.startsWith('- 💬 ')).map(l=>l.slice(5))
  return data
@@ -14,7 +13,7 @@ function dailyChange(text,q){
  const {field,value}=q
  if(!text.includes(dailyStart)){
   if(text.includes(dailyEnd))throw Error('format')
-  text+=(text?nl+nl:'# '+q.day+nl+nl)+[dailyStart,'## Рутина','Шаги: 0',...Object.values(habits).map(h=>'- [ ] '+h),'','### Записи дня',dailyEnd,''].join(nl)
+  text+=(text?nl+nl:'# '+q.day+nl+nl)+[dailyStart,'## Рутина',...Object.values(habits).map(h=>'- [ ] '+h),'','### Записи дня',dailyEnd,''].join(nl)
  }
  const parts=text.split(dailyStart)
  const tail=parts[1].split(dailyEnd)
@@ -22,8 +21,6 @@ function dailyChange(text,q){
  let body=tail[0]
  if(field==='entry'&&typeof value==='string'&&value.trim()&&value.length<=800&&!/[\r\n]|<!--/.test(value)){
   body+='- 💬 '+value.trim()+nl
- }else if(field==='steps'&&Number.isInteger(value)&&value>=0&&value<=200000&&/^Шаги: \d+/m.test(body)){
-  body=body.replace(/^Шаги: \d+/m,'Шаги: '+value)
  }else if(Object.hasOwn(habits,field)&&typeof value==='boolean'){
   const line='- ['+(value?'x':' ')+'] '+habits[field]
   body=body.replace('- ['+(value?' ':'x')+'] '+habits[field],line)

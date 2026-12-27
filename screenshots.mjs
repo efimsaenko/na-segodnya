@@ -18,8 +18,6 @@ try{
  const shot=async n=>{assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),390);await p.screenshot({path:'docs/'+n+'.png'})}
  await p.goto('http://127.0.0.1:'+srv.address().port)
  await p.waitForSelector('article')
- await p.fill('#stepsCount','6240')
- await p.click('#recordSteps')
  await p.click('[data-habit="sport"]')
  await p.click('#journal summary')
  await p.fill('#quick','Разобрал метрики. Завтра проверю на примере.')
@@ -43,6 +41,6 @@ try{
  await shot('history')
  await p.reload()
  await p.waitForSelector('article')
- assert.equal(await p.inputValue('#stepsCount'),'6240')
+ assert.equal(await p.getAttribute('[data-habit=sport]','aria-pressed'),'true')
  console.log('Demo OK')
 }finally{await b.close();srv.close()}
