@@ -158,6 +158,7 @@ function predict(view,q){
  }
  if(q.op==='routine'){
   if(q.field==='entry')view.routine.entries.push(q.value)
+  else if(q.field==='items')view.routine.items=q.value
   else view.routine[q.field]=q.value
  }
  for(const c of view.catalog){
@@ -196,7 +197,7 @@ function enqueue(q){
  if(!outbox.length)confirmed=db
  if(Number.isInteger(q.p))q.target=projectNames()[q.p]
  q.version=confirmed.version
- q.label=q.subject||q.text||db.tasks.find(t=>t.id===q.id)?.title||q.project||'Запись дня'
+ q.label=q.field==='items'?'Настройки рутины':q.subject||q.text||db.tasks.find(t=>t.id===q.id)?.title||q.project||'Запись дня'
  outbox.push(q)
  persistQueue()
  modal.close()
@@ -211,6 +212,7 @@ function enqueue(q){
 }
 function syncFailed(status){
  failed=true
+ el('routineDialog').close()
  el('syncError').hidden=false
  const q=outbox[0]
  const issue=({409:'Файл изменился. Проверьте данные перед повтором.',507:'Закончились заготовки для новых файлов.',428:'Запись временно заблокирована.',400:'Проверьте поля записи.',422:'Проверьте формат Markdown.'})[status]||'Нет подтверждения записи. Проверьте соединение.'
@@ -570,18 +572,81 @@ el('workspace').addEventListener('click',e=>{
  if(b.id==='projectBook')openForm('book')
 })
 
-const habitNames={sport:'Спорт',study:'Учёба',english:'Английский'}
+let habitDraft=null
+function habitItems(){
+ return (db.live?db.routine?.items:JSON.parse(localStorage.todayHabits||'null'))??Object.entries(habitNames).map(([id,name])=>({id,name}))
+}
+function renderSettings(){
+ const list=habitDraft??habitItems()
+ el('habitRows').innerHTML=list.map(({name},i)=>{
+  const label=esc(name).replaceAll('"','&quot;')
+  const control=(op,title,icon,disabled)=>'<button data-order="'+op+'" data-index="'+i+'" aria-label="'+title+' '+label+'" '+(disabled?'disabled':'')+'>'+icon+'</button>'
+  return '<div><span>'+esc(name)+'</span>'+control('up','Поднять','↑',i===0)+control('down','Опустить','↓',i===list.length-1)+control('remove','Убрать','×',false)+'</div>'
+ }).join('')
+ el('habitButtons').hidden=!habitDraft
+}
+el('habitRows').onclick=e=>{
+ const b=e.target.closest('button')
+ if(!b||b.disabled)return
+ const i=Number(b.dataset.index),op=b.dataset.order
+ const list=habitDraft??habitItems().slice()
+ const item=list.splice(i,1)[0]
+ if(op!=='remove')list.splice(i+(op==='up'?-1:1),0,item)
+ habitDraft=list
+ el('habitError').textContent=''
+ renderSettings()
+}
+el('habitAdd').onclick=()=>{
+ const input=el('habitName'),name=input.value.trim().replace(/\s+/g,' ')
+ const items=habitDraft??habitItems().slice()
+ const error=msg=>{el('habitError').textContent=msg;input.focus()}
+ if(!/^[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(name)||/[:\r\n#<>[\]{}]/.test(name)||/^[\-!?&*%|@'">]/.test(name))return error('Введите название без специальных символов Markdown.')
+ const match=n=>n.toLowerCase().replaceAll('ё','е')===name.toLowerCase().replaceAll('ё','е')
+ if(['tags','aliases','cssclasses','встал в','потратил','уснул в','оценка','фокус дня','первый шаг','шаги','кол-во шагов тыс.','true','false','null'].some(match))return error('Это служебное поле. Выберите другое название.')
+ if(items.some(h=>match(h.name)))return error('Такой пункт уже есть.')
+ if(items.length>=40)return error('Можно добавить до 40 пунктов.')
+ const existing=habitItems().find(h=>match(h.name))
+ items.push(existing||{id:'h-'+crypto.randomUUID(),name})
+ habitDraft=items
+ input.value=''
+ el('habitError').textContent=''
+ renderSettings()
+}
+el('habitName').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();el('habitAdd').click()}}
+el('habitCancel').onclick=()=>{
+ habitDraft=null
+ el('habitName').value=el('habitError').textContent=''
+ renderSettings()
+}
+el('habitSave').onclick=()=>{
+ if(!habitDraft)return
+ const items=habitDraft
+ if(db.live){
+  if(!enqueue({op:'routine',field:'items',value:items,day:db.today,key:crypto.randomUUID()}))return
+ }else localStorage.todayHabits=JSON.stringify(items)
+ habitDraft=null
+ el('habitError').textContent=''
+ renderSettings()
+}
+
+const habitNames={sport:'Спорт',study:'Учеба',english:'Английский',book:'Чтение'}
 function routineData(){
  if(db.live)return db.routine
  return JSON.parse(localStorage['routine.'+db.day]||'{"entries":[]}')
 }
 function renderRoutine(){
  const panel=el('routine')
+ el('habitSettings').hidden=!!db.live&&!db.routine
+ if(page==='settings'&&!el('habitSettings').hidden)renderSettings()
  panel.hidden=page!=='daily'||db.day!==db.today||db.live&&!db.routine
  if(panel.hidden)return
  const daily=routineData()
- el('routineDate').textContent=fmt(db.day)
- el('habits').innerHTML=Object.entries(habitNames).map(([field,name])=>'<button data-habit="'+field+'" aria-pressed="'+!!daily[field]+'">'+(daily[field]?'✓ ':'')+name+'</button>').join('')
+ const items=habitItems()
+ const count=items.filter(h=>daily[h.id]).length
+ el('habitCount').textContent=count+' / '+items.length
+ el('routineDate').textContent=fmt(db.day)+' · Выполнено '+count+' из '+items.length
+ el('habits').innerHTML=habitItems().map(({id:field,name})=>'<button data-habit="'+field+'" aria-pressed="'+!!daily[field]+'">'+(daily[field]?'✓ ':'')+esc(name)+'</button>').join('')
+ if(!items.length)el('habits').textContent='Добавьте первый пункт в кабинете.'
  const log=el('messages')
  log.replaceChildren(...daily.entries.map(value=>{const p=document.createElement('p');p.textContent=value;return p}))
  log.scrollTop=log.scrollHeight
@@ -596,9 +661,17 @@ function routineInput(field,value){
  renderRoutine()
  return true
 }
+el('openRoutine').onclick=()=>el('routineDialog').showModal()
+el('closeRoutine').onclick=()=>el('routineDialog').close()
+el('editHabits').onclick=()=>{
+ el('routineDialog').close()
+ navigate('settings')
+ el('habitSettings').scrollIntoView({block:'start'})
+}
 el('habits').onclick=e=>{
  const field=e.target.dataset.habit
  if(field)routineInput(field,!routineData()[field])
+
 }
 el('sendEntry').onclick=()=>{
  const input=el('quick')

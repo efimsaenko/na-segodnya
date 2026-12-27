@@ -18,7 +18,9 @@ try{
  const shot=async n=>{assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),390);await p.screenshot({path:'docs/'+n+'.png'})}
  await p.goto('http://127.0.0.1:'+srv.address().port)
  await p.waitForSelector('article')
+ await p.click('#openRoutine')
  await p.click('[data-habit="sport"]')
+ await p.click('#closeRoutine')
  await p.click('#journal summary')
  await p.fill('#quick','Разобрал метрики. Завтра проверю на примере.')
  await p.click('#sendEntry')
