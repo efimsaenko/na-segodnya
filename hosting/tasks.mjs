@@ -101,9 +101,9 @@ async function driveTasks(req,env){
  const ids=!probe&&env.DRIVE_PROJECTS_ID&&env.DRIVE_BOOKS_ID?[env.DRIVE_PROJECTS_ID,env.DRIVE_BOOKS_ID]:[]
  if(individual)ids.splice(1)
  const vault=individual?noteWorkspace(env,inventory,auth,read,patch,mode):null
- const [documents,pages,notes]=await Promise.all([
+ const [documents,pages,notes,daily]=await Promise.all([
   Promise.all([fileId,...sources.map(s=>s.id)].map(id=>read(mode,id))),
-  Promise.all(ids.map(id=>read(mode,id))),vault?vault.load():[]
+  Promise.all(ids.map(id=>read(mode,id))),vault?vault.load():[],individual&&env.DRIVE_DAILY_ID?dailyStore(env,inventory,auth,mode,read,patch,today):null
  ])
  let current=documents[0]
  const initial=pages.length&&!state.migrated&&pages.every((p,i)=>p.text.trimEnd()===headings[i])
@@ -111,7 +111,7 @@ async function driveTasks(req,env){
  if(pages.length&&!initial){
   try{state=decodePages(pages.map(p=>p.text))}catch{return reply({error:'format'},422)}
  }
- const version=()=>hashText((vault?.version()||'')+documents.slice(1).map(d=>d.version).join()+current.version+(pages.length?pages.map(p=>p.version).join():JSON.stringify(state)))
+ const version=()=>hashText((daily?.version||'')+(vault?.version()||'')+documents.slice(1).map(d=>d.version).join()+current.version+(pages.length?pages.map(p=>p.version).join():JSON.stringify(state)))
  async function persist(changes){
   for(const [i,text] of changes.entries()){
    const page=pages[i]
@@ -197,7 +197,10 @@ async function driveTasks(req,env){
   const doc=index?documents[index]:current
   let next=doc.text
   try{
-   if(q.op==='book'){
+   if(q.op==='routine'&&daily){
+    const status=await daily.write(q)
+    if(status!==200)return reply({},status)
+   }else if(q.op==='book'){
     if(q.taskId&&!data.tasks.find(t=>t.id===q.taskId)?.assignable)throw Error()
     books.save(q,data)
    }else if(['project','stage','toggle'].includes(q.op)){
@@ -264,6 +267,6 @@ async function driveTasks(req,env){
    if(documents[index].text!==next)return reply({},409)
   }
  }
- return reply({live:true,individual,synced:!!pages.length,local,probe,writable:writable||probe,verified:!!verified,version:version(),day,today,...snapshot()})
+ return reply({live:true,routine:daily?.data,individual,synced:!!pages.length,local,probe,writable:writable||probe,verified:!!verified,version:version(),day,today,...snapshot()})
 }
 

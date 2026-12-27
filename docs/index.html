@@ -1,0 +1,56 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="./icon.svg"><link rel="apple-touch-icon" href="./apple-touch-icon.png"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'"><title>На сегодня</title><link rel="stylesheet" href="./app.css"><script src="./app.js" defer></script>
+<header><button id="toToday" aria-label="Перейти на Мой день"><strong><img src="./icon.svg" width="36" height="36" alt="">Мой день</strong></button><small>Демо · Данные в браузере</small></header><aside id="syncError" role="alert" hidden><span></span><button id="retry">Повторить</button><button id="discard">Отменить правку</button></aside>
+<nav aria-label="Разделы">
+<button id="daily"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg>Мой день</button>
+<button id="home"><svg viewBox="0 0 24 24"><path d="M3 6l2 2 4-5m3 3h9M3 16l2 2 4-5m3 3h9"/></svg>Задачи</button>
+<button id="projects"><svg viewBox="0 0 24 24"><path d="M3 6q0-2 2-2h5l3 3h6q2 0 2 2v9q0 2-2 2H5q-2 0-2-2zM3 10h18"/></svg>Проекты</button>
+<button id="library"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="15" height="18" rx="3"/><path d="M3 8h4m-4 8h4m3-8h6m-6 4h4"/></svg>Конспекты</button>
+<button id="settings" aria-label="Личный кабинет"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 7 0 0 1 16 0v2"/></svg>Кабинет</button>
+</nav>
+<main><div class="row" id="hero"><h1></h1></div>
+<div class="row" id="actions"><button class="primary" id="add">＋ Задача</button><button id="newBook">＋ Конспект</button></div>
+<section id="prefs" hidden><h2>Прогресс обучения</h2><button id="rankButton" aria-haspopup="dialog"><svg viewBox="0 0 32 36" aria-hidden="true"><path fill="currentColor" d="M16 1 31 8 28 25 16 35 4 25 1 8Z"/><path fill="var(--on)" d="m16 7 3 7 8 1-6 5 1 7-6-4-6 4 1-7-6-5 8-1Z"/></svg><span><b id="rankName"></b> <span id="points"></span><span id="rankStars"></span></span></button><h2>Оформление</h2>
+<label>Тема<select aria-label="Тема" id="theme"><option value="light">Белая</option><option value="dark">Чёрная</option></select></label>
+<h2>Новый конспект</h2>
+<label>Проект по умолчанию<select id="defaultProject"></select></label>
+<label>Этап по умолчанию<select id="defaultStep"></select></label>
+<label>Теги по умолчанию<input id="defaultTags" maxlength="160" placeholder="#обучение #идея"></label>
+<small>Выбор сохраняется в этом браузере. Перед записью можно изменить связи и теги.</small></section>
+<div id="shelf" hidden><input type="search" id="findBook" placeholder="Поиск по тексту, проекту или тегу" aria-label="Поиск конспектов"><button id="clearTask" hidden></button><div id="books"></div></div>
+<div role="status" id="notice"></div>
+<div id="workspace" hidden></div>
+<div class="row" id="dates"><button id="now">Сегодня</button><button id="next">Завтра</button><input id="date" type="date" aria-label="Дата дня"></div>
+<div id="week"></div>
+<div id="filters" hidden><div id="taskTabs"><button id="opened">Активные</button><button id="completed">Завершённые</button></div><div class="row"><input id="query" type="search" placeholder="Поиск задач" aria-label="Поиск задач"><select aria-label="Проект" id="project"></select></div><div id="ranges"></div></div>
+<section id="routine" hidden>
+<div class="routineTitle"><h2>Рутина</h2><small id="routineDate"></small></div>
+<div class="walking"><label for="stepsCount">Шаги</label><input id="stepsCount" inputmode="numeric" type="number" min="0" max="200000" placeholder="0"><button id="recordSteps">Записать</button></div>
+<div id="habits"></div>
+<details id="journal"><summary>Запись дня</summary><div id="messages" role="log"></div>
+<div class="chat"><input id="quick" maxlength="800" placeholder="Что произошло?" aria-label="Запись дня"><button id="sendEntry" class="primary" aria-label="Добавить запись">↑</button></div></details>
+</section><div id="results"></div></main>
+<dialog><form><h2 id="caption"></h2>
+<label>Текст<input id="title" required maxlength="500" pattern=".*\S.*"></label>
+<label id="group">Раздел<select id="category"></select></label>
+<label hidden>Этап<select id="taskStep"></select></label>
+<label>Когда сделать<input type="date" id="plan"></label>
+<label>Крайний срок<input type="date" id="due"></label>
+<fieldset id="editor" hidden disabled>
+<label>Название<input id="subject" required maxlength="100" pattern=".*\S.*"></label>
+<label>Проект<select id="bookProject"></select></label>
+<label>Этап<select id="step"></select></label>
+<label>Связать с задачей<select id="taskId"></select></label>
+<label>Теги<input id="tags" maxlength="160" placeholder="#лекция #практика"></label>
+<label>Текст в Markdown<textarea required id="body" rows="7" maxlength="20000" placeholder="## Главное"></textarea></label>
+</fieldset>
+<p role="alert"></p><div class="row"><button id="cancel" type="button">Отмена</button><button class="primary" id="save">Сохранить</button></div>
+</form></dialog><dialog id="rankInfo" aria-labelledby="rankTitle">
+<div class="row"><h2 id="rankTitle">Прогресс обучения</h2><button id="rankClose" aria-label="Закрыть">✕</button></div>
+<strong id="rankSummary"></strong>
+<progress id="rankBar" max="50" aria-label="Прогресс до следующей звезды"></progress>
+<small id="rankNext"></small>
+<p>За закрытую задачу в учебном проекте начисляется 2 XP, в том числе без этапа. При повторном открытии эти очки снимаются. Обычные задачи опыта не дают.</p>
+<p>Каждые 25 учебных задач (50 XP) — новая звезда. После пяти звёзд начинается следующий ранг.</p>
+<ol id="ladder"></ol></dialog></html>
+

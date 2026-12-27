@@ -124,3 +124,25 @@ assert.equal(live.books[0].body,'Ответ')
 await save('book',{...book,step:'Глава',taskId:study.id,file:live.books[0].file,revision:live.books[0].revision,body:'Итог'})
 assert.match(docs.slot,/Итог/)
 console.log('Folders, linked sources and cache OK')
+env.DRIVE_DAILY_ID='journal'
+const firstFetch=globalThis.fetch
+docs.day='---\ntags: day\n---\n\n## Итог дня\nЗапись из Obsidian\n'
+const original=docs.day
+globalThis.fetch=async (url,options)=>{
+ const res=await firstFetch(url,options)
+ if(!url.includes('/files?'))return res
+ const index=await res.json()
+ index.files.push({id:'day',parents:['journal'],name:live.today+'.md',md5Checksum:createHash('md5').update(docs.day).digest('hex')})
+ return Response.json(index)
+}
+live=await (await send('a')).json()
+await save('routine',{field:'steps',value:4200})
+await save('routine',{field:'sport',value:true})
+await save('routine',{field:'entry',value:'Прогулка'})
+assert.ok(docs.day.startsWith(original))
+assert.equal(live.routine.steps,4200)
+assert.equal(live.routine.sport,true)
+assert.deepEqual(live.routine.entries,['Прогулка'])
+docs.day=docs.day.replace('4200','4700')
+assert.equal((await (await send('a')).json()).routine.steps,4700)
+console.log('Daily note OK')

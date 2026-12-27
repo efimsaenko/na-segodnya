@@ -24,8 +24,8 @@ export default {async fetch(req,env){
  if(!user)return reply({},403)
  const url=new URL(req.url)
  if(req.method==='GET'&&Object.hasOwn(assets,url.pathname)){
-  const mime={'/':'text/html','/app.js':'text/javascript','/app.css':'text/css'}[url.pathname]
-  return new Response(assets[url.pathname],{headers:{...headers,'Content-Type':mime+'; charset=utf-8'}})
+  const mime={'/icon.svg':'image/svg+xml','/apple-touch-icon.png':'image/png','/':'text/html','/app.js':'text/javascript','/app.css':'text/css'}[url.pathname]
+  return new Response(mime==='image/png'?Buffer.from(assets[url.pathname],'base64'):assets[url.pathname],{headers:{...headers,'Content-Type':mime+'; charset=utf-8'}})
  }
  if(url.pathname==='/drive-test'){
   try{return await cloudNote(req,env)}

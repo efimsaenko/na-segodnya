@@ -1,6 +1,6 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>На сегодня</title><link rel="stylesheet" href="/app.css"><script src="/app.js" defer></script>
-<header><strong><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="currentColor"/><path d="M7 25h22M9 19a9 9 0 0 1 17-5M14 17l4 4 10-11" stroke="var(--on)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>На сегодня</strong><small>Демо</small></header>
+<link rel="icon" href="/icon.svg"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><title>На сегодня</title><link rel="stylesheet" href="/app.css"><script src="/app.js" defer></script>
+<header><button id="toToday" aria-label="Перейти на Мой день"><strong><img src="/icon.svg" width="36" height="36" alt="">Мой день</strong></button></header><aside id="syncError" role="alert" hidden><span></span><button id="retry">Повторить</button><button id="discard">Отменить правку</button></aside>
 <nav aria-label="Разделы">
 <button id="daily"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg>Мой день</button>
 <button id="home"><svg viewBox="0 0 24 24"><path d="M3 6l2 2 4-5m3 3h9M3 16l2 2 4-5m3 3h9"/></svg>Задачи</button>
@@ -10,7 +10,7 @@
 </nav>
 <main><div class="row" id="hero"><h1></h1></div>
 <div class="row" id="actions"><button class="primary" id="add">＋ Задача</button><button id="newBook">＋ Конспект</button></div>
-<small id="source" hidden></small><section id="prefs" hidden><a hidden id="switchMode"></a><h2>Мой ранг</h2><button id="rankButton" aria-haspopup="dialog"><svg viewBox="0 0 32 36" aria-hidden="true"><path fill="currentColor" d="M16 1 31 8 28 25 16 35 4 25 1 8Z"/><path fill="var(--on)" d="m16 7 3 7 8 1-6 5 1 7-6-4-6 4 1-7-6-5 8-1Z"/></svg><span><b id="rankName"></b> <span id="points"></span><span id="rankStars"></span></span></button><h2>Obsidian · Google Drive</h2><small>На сегодня — тест синхронизации.md</small><p id="driveState" role="status">Проверяем подключение…</p><button id="driveEdit" hidden>Открыть файл</button><button id="pickDrive" hidden>Выбрать тестовый файл</button><textarea id="driveText" aria-label="Тестовая заметка Markdown" rows="7" maxlength="16000" hidden></textarea><div class="row"><button id="driveSave" class="primary" hidden>Сохранить в файл</button><button id="driveReset" hidden>Загрузить версию из файла</button></div><h2>Оформление</h2>
+<section id="prefs" hidden><h2>Прогресс обучения</h2><button id="rankButton" aria-haspopup="dialog"><svg viewBox="0 0 32 36" aria-hidden="true"><path fill="currentColor" d="M16 1 31 8 28 25 16 35 4 25 1 8Z"/><path fill="var(--on)" d="m16 7 3 7 8 1-6 5 1 7-6-4-6 4 1-7-6-5 8-1Z"/></svg><span><b id="rankName"></b> <span id="points"></span><span id="rankStars"></span></span></button><h2>Оформление</h2>
 <label>Тема<select aria-label="Тема" id="theme"><option value="light">Белая</option><option value="dark">Чёрная</option></select></label>
 <h2>Новый конспект</h2>
 <label>Проект по умолчанию<select id="defaultProject"></select></label>
@@ -22,8 +22,14 @@
 <div id="workspace" hidden></div>
 <div class="row" id="dates"><button id="now">Сегодня</button><button id="next">Завтра</button><input id="date" type="date" aria-label="Дата дня"></div>
 <div id="week"></div>
-<div id="filters" hidden><div class="row"><input id="query" type="search" placeholder="Поиск задач" aria-label="Поиск задач"><select aria-label="Проект" id="project"></select></div><div id="ranges"></div></div>
-<div id="results"></div></main>
+<div id="filters" hidden><div id="taskTabs"><button id="opened">Активные</button><button id="completed">Завершённые</button></div><div class="row"><input id="query" type="search" placeholder="Поиск задач" aria-label="Поиск задач"><select aria-label="Проект" id="project"></select></div><div id="ranges"></div></div>
+<section id="routine" hidden>
+<div class="routineTitle"><h2>Рутина</h2><small id="routineDate"></small></div>
+<div class="walking"><label for="stepsCount">Шаги</label><input id="stepsCount" inputmode="numeric" type="number" min="0" max="200000" placeholder="0"><button id="recordSteps">Записать</button></div>
+<div id="habits"></div>
+<details id="journal"><summary>Запись дня</summary><div id="messages" role="log"></div>
+<div class="chat"><input id="quick" maxlength="800" placeholder="Что произошло?" aria-label="Запись дня"><button id="sendEntry" class="primary" aria-label="Добавить запись">↑</button></div></details>
+</section><div id="results"></div></main>
 <dialog><form><h2 id="caption"></h2>
 <label>Текст<input id="title" required maxlength="500" pattern=".*\S.*"></label>
 <label id="group">Раздел<select id="category"></select></label>
@@ -40,11 +46,11 @@
 </fieldset>
 <p role="alert"></p><div class="row"><button id="cancel" type="button">Отмена</button><button class="primary" id="save">Сохранить</button></div>
 </form></dialog><dialog id="rankInfo" aria-labelledby="rankTitle">
-<div class="row"><h2 id="rankTitle">Мой ранг</h2><button id="rankClose" aria-label="Закрыть">✕</button></div>
+<div class="row"><h2 id="rankTitle">Прогресс обучения</h2><button id="rankClose" aria-label="Закрыть">✕</button></div>
 <strong id="rankSummary"></strong>
 <progress id="rankBar" max="50" aria-label="Прогресс до следующей звезды"></progress>
 <small id="rankNext"></small>
-<p>За закрытую задачу в учебных проектах AI и AQA начисляется 2 XP, в том числе без этапа. При повторном открытии эти очки снимаются. Обычные задачи опыта не дают.</p>
+<p>За закрытую задачу в учебном проекте начисляется 2 XP, в том числе без этапа. При повторном открытии эти очки снимаются. Обычные задачи опыта не дают.</p>
 <p>Каждые 25 учебных задач (50 XP) — новая звезда. После пяти звёзд начинается следующий ранг.</p>
 <ol id="ladder"></ol></dialog></html>
 

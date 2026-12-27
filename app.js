@@ -11,20 +11,15 @@ const shift=(d,n)=>new Date(Date.parse(d)+86400000*n).toISOString().slice(0,10)
 const fmt=(d,options={day:'numeric',month:'short'})=>new Date(d).toLocaleDateString('ru',{...options,timeZone:'UTC'})
 const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 const options=list=>list.map(x=>'<option>'+x+'</option>').join('')
-const filters=['Все','Сегодня','Завтра','7 дней','30 дней','В работе','Ожидание','Без даты','Просрочено','Выполнено за неделю']
+let archived=false
+const filters=['Все','Сегодня','Завтра','7 дней','30 дней','В работе','Ожидание','Без даты','Просрочено']
 function render(){
  showRank()
  const {today,day,tasks,sections,projects,notes}=db
- $('header small').textContent=db.local?'Локально':db.live?(db.probe?'Тест Drive':'Obsidian'):'Демо'
- el('switchMode').href=db.live?'/?demo=1':'/'
- el('switchMode').textContent=db.live?'Открыть демо':'Вернуться к основному списку'
- el('switchMode').hidden=!db.live&&!demoMode
- el('source').hidden=!db.live
- el('source').textContent=(db.probe?'Тестовый файл':'Актуальные задачи.md')+' · '+(db.writable?'Google Drive':'Только чтение')
  el('add').disabled=!!db.live&&!db.writable
- if(db.local)el('source').textContent='Локальные данные · Без Google Drive'
- else if(db.synced)el('source').textContent='Google Drive · Задачи, проекты и конспекты'
- else if(db.live)el('source').textContent+=' · Проекты и конспекты хранятся на сайте'
+ el('newBook').classList.toggle('primary',page==='library')
+ el('opened').ariaPressed=!archived
+ el('completed').ariaPressed=archived
  const extra=page==='projects'||page==='settings'||page==='library'
  $('h1').textContent=page==='daily'?fmt(day,{day:'numeric',month:'long'}):page==='settings'?'Личный кабинет':el(page).textContent
  document.querySelectorAll('nav button').forEach(b=>b.ariaPressed=b.id===page)
@@ -36,6 +31,7 @@ function render(){
  el('actions').hidden=page==='settings'||page==='projects'
  el('add').hidden=extra
  el('results').hidden=extra
+ renderRoutine()
  el('newBook').textContent=extra?'＋ Новый конспект':'＋ Конспект'
  if(db.catalog!==lastCatalog){setupDefaults();lastCatalog=db.catalog}
  if(page==='library')showBooks()
@@ -54,35 +50,36 @@ function render(){
  if(projectNames().includes(filter))el('project').value=filter
  if(page==='projects')projectView(row)
  if(extra){el('results').replaceChildren();return}
- el('ranges').innerHTML=filters.map((x,i)=>'<button data-range="'+i+'" aria-pressed="'+(range===i)+'">'+x+'</button>').join('')
+ el('ranges').innerHTML=(archived?['За всё время','За неделю']:filters).map((x,i)=>'<button data-range="'+i+'" aria-pressed="'+(range===i)+'">'+x+'</button>').join('')
  const selected=tasks.filter(t=>{
+  if((t.state==='x')!==(home&&archived))return false
   if(!home)return t.plan===day||!t.plan&&t.due===day
   const p=el('project').selectedIndex
   if(p&&t.project!==el('project').value||!t.title.toLowerCase().includes(el('query').value.toLowerCase()))return false
+  if(archived)return !range||t.done>=shift(today,-6)&&t.done<=today
   const date=t.plan||t.due
-  return [true,date===today,date===shift(today,1),date>=today&&date<shift(today,7),date>=today&&date<shift(today,30),t.state==='/',t.state==='?',!t.plan,t.state!=='x'&&!!t.due&&t.due<today,t.state==='x'&&t.done>=shift(today,-6)&&t.done<=today][range]
- }).sort((a,b)=>(a.plan||a.due||'z').localeCompare(b.plan||b.due||'z'))
- const done=selected.filter(t=>t.state==='x').length
+  return [true,date===today,date===shift(today,1),date>=today&&date<shift(today,7),date>=today&&date<shift(today,30),t.state==='/',t.state==='?',!t.plan,t.state!=='x'&&!!t.due&&t.due<today][range]
+ }).sort((a,b)=>home&&archived?(b.done||'').localeCompare(a.done||''):(a.plan||a.due||'z').localeCompare(b.plan||b.due||'z'))
  function row(t){
-  const count=db.books.filter(n=>linked(n,t)).length
+  const count=db.books.filter(n=>!isTemplate(n)&&linked(n,t)).length
   const related=count?'<button class="linkBook" data-related="'+t.id+'">Открыть ('+count+')</button>':''
   const assign=t.assignable?'<button class="linkBook" data-assign="'+t.id+'">'+(t.step?'Этап · '+esc(t.step):'＋ Этап')+'</button>':''
   const closed=t.state==='x'
   const state=closed?'Выполнено':t.state==='/'?'В работе':t.state==='?'?'Ожидание':''
   const action=closed?'Открыть заново ':'Завершить '
-  return '<article><button class="check" aria-label="'+action+esc(t.title).replaceAll('"','&quot;')+'" data-close="'+t.id+'" '+((t.locked&&!t.reopenable||db.live&&!db.writable)?'disabled':'')+'>'+(closed?'✓':t.locked?'–':'')+'</button><div>'+
+  return '<article '+(t.pending?'inert':'')+'><button class="check" aria-label="'+action+esc(t.title).replaceAll('"','&quot;')+'" data-close="'+t.id+'" '+((t.locked&&!t.reopenable||db.live&&!db.writable)?'disabled':'')+'>'+(closed?'✓':t.locked?'–':'')+'</button><div>'+
    (closed?'<s>'+esc(t.title)+'</s>':esc(t.title))+'<small>'+[t.project==='Личное'?'':esc(t.project),state,t.locked&&!closed&&!t.assignable?'Только чтение':'',t.due?'Срок '+fmt(t.due):'',t.done?fmt(t.done):''].filter(Boolean).join(' · ')+'</small>'+(assign+'<button class="linkBook" data-book="'+t.id+'">＋ Конспект</button>'+related)+'</div>'+
    '<button data-move="'+t.id+'" '+(t.locked||db.live&&!db.writable?'disabled':'')+'>'+(t.plan?fmt(t.plan):'Без даты')+'</button></article>'
  }
  const carry=db.live&&!home&&day===today?tasks.filter(t=>t.state===' '&&t.plan&&t.plan<today).sort((a,b)=>a.plan.localeCompare(b.plan)):[]
- el('results').innerHTML='<div class="row summary">Выполнено '+done+' из '+selected.length+'<progress max="'+(selected.length||1)+'" value="'+done+'"></progress></div>'+(carry.length?'<section><h2>Перенести запланированное · '+carry.length+'</h2>'+carry.map(row).join('')+'</section>':'')+'<div class="grid">'+
+ el('results').innerHTML='<div class="row summary">'+(home&&archived?'Завершено':'Активные задачи')+' · '+selected.length+'</div>'+(carry.length?'<section><h2>Перенести запланированное · '+carry.length+'</h2>'+carry.map(row).join('')+'</section>':'')+'<div class="grid">'+
  (['Задачи','Обучение']).map((name,i)=>{
   const list=selected.filter(t=>isStudy(t)===Boolean(i))
   return '<section><h2>'+name+' · '+list.length+'</h2>'+(list.map(row).join('')||'<small>Задач нет</small>')+'</section>'
  }).join('')+'</div>'+(home||db.live?'':'<section><h2>Записи дня</h2>'+sections.map((s,i)=>'<div class="row"><b>'+s+'</b><button data-note="'+i+'">＋ Запись</button></div><p>'+esc(notes[i].trim())+'</p>').join('')+'</section>')
 }
 function openForm(op,t,p=0,book){
- if(!db||busy)return
+ if(!db||busy||t?.pending)return
  edit={op,id:t?.id,key:crypto.randomUUID(),version:db.version,day:db.day}
  form.reset()
  el('editor').hidden=el('editor').disabled=op!=='book'
@@ -118,8 +115,160 @@ function openForm(op,t,p=0,book){
  }
  modal.showModal()
 }
+const outbox=[]
+let saving=false,confirmed,failed=false
+const queueKey='today.pending.v1'
+function persistQueue(){
+ try{
+  if(outbox.length)sessionStorage.setItem(queueKey,JSON.stringify(outbox))
+  else sessionStorage.removeItem(queueKey)
+ }catch{el('notice').textContent='Не закрывайте вкладку до отправки изменений.'}
+}
+function predict(view,q){
+ const task=view.tasks.find(t=>t.id===q.id)
+ const card=view.catalog.find(c=>c.name===q.project)
+ const target=q.target||view.catalog[q.p]?.name
+ if(q.op==='add')view.tasks.unshift({id:q.key,title:q.text,plan:q.plan,due:q.due,project:target,step:q.step,state:' ',pending:true})
+ if(task&&['assign','move','close','reopen'].includes(q.op)){
+  if(q.op==='close'||q.op==='reopen'){
+   task.state=q.op==='close'?'x':' '
+   task.done=task.state==='x'?view.today:''
+   task.locked=task.reopenable=task.state==='x'
+  }else{
+   if(q.op==='move')task.plan=q.plan
+   task.project=target
+   task.step=q.step
+  }
+ }
+ if(q.op==='project'&&!view.catalog.some(c=>c.name===q.text))view.catalog.push({name:q.text,steps:[],done:[]})
+ if(q.op==='toggle'&&card)card.done[q.index]=!card.done[q.index]
+ if(q.op==='stage'&&card){
+  if(q.index<0){card.steps.push(q.text);card.done.push(false)}
+  else{
+   const old=card.steps[q.index]
+   card.steps[q.index]=q.text
+   for(const item of [...view.tasks,...view.books])if(item.project===q.project&&item.step===old)item.step=q.text
+  }
+ }
+ if(q.op==='book'){
+  const pos=view.books.findIndex(n=>n.file===q.file)
+  const item={...q,file:q.file||q.key,raw:'# '+q.subject+'\n\n'+q.body,taskTitle:q.linkTitle,pending:true}
+  if(pos>=0)view.books.splice(pos,1)
+  view.books.unshift(item)
+ }
+ if(q.op==='routine'){
+  if(q.field==='entry')view.routine.entries.push(q.value)
+  else view.routine[q.field]=q.value
+ }
+ for(const c of view.catalog){
+  const list=view.tasks.filter(t=>t.project===c.name)
+  c.total=list.length
+  c.completed=list.filter(t=>t.state==='x').length
+  c.steps.forEach((step,i)=>{
+   const items=list.filter(t=>t.step===step)
+   if(items.length)c.done[i]=items.every(t=>t.state==='x')
+  })
+  c.finished=!!(c.total||c.steps.length)&&c.completed===c.total&&c.done.every(Boolean)
+ }
+}
+function redrawQueue(){
+ const day=db.day
+ db=structuredClone(confirmed)
+ db.day=day
+ if(!failed)for(const q of outbox)predict(db,q)
+ render()
+}
+function restoreQueue(){
+ confirmed=db
+ let pending
+ try{pending=JSON.parse(sessionStorage.getItem(queueKey)||'[]')}catch{return}
+ if(!pending.length)return
+ outbox.push(...pending)
+ if(outbox[0].version!==db.version)return syncFailed(409)
+ redrawQueue()
+ drain()
+}
+function enqueue(q){
+ if(failed){
+  $('form p').textContent='Сначала разберите предыдущую ошибку сохранения.'
+  return false
+ }
+ if(!outbox.length)confirmed=db
+ if(Number.isInteger(q.p))q.target=projectNames()[q.p]
+ q.version=confirmed.version
+ q.label=q.subject||q.text||db.tasks.find(t=>t.id===q.id)?.title||q.project||'Запись дня'
+ outbox.push(q)
+ persistQueue()
+ modal.close()
+ el('notice').textContent=''
+ if(q.op==='project'){activeProject=q.text;activeStep=null}
+ if(q.op==='stage'&&q.index>=0&&activeStep===q.oldStep)activeStep=q.text
+ if(q.op==='book'&&page!=='projects'){page='library';home=false;relatedTask=null;el('findBook').value=''}
+ if(page==='projects'&&['assign','move'].includes(q.op)&&activeStep!==null)activeStep=q.target===activeProject?q.step:null
+ redrawQueue()
+ drain()
+ return true
+}
+function syncFailed(status){
+ failed=true
+ el('syncError').hidden=false
+ const q=outbox[0]
+ const issue=({409:'Файл изменился. Проверьте данные перед повтором.',507:'Закончились заготовки для новых файлов.',428:'Запись временно заблокирована.',400:'Проверьте поля записи.',422:'Проверьте формат Markdown.'})[status]||'Нет подтверждения записи. Проверьте соединение.'
+ el('syncError').querySelector('span').textContent='Не сохранено · '+q.label+'\n'+issue+(outbox.length>1?' В очереди ещё '+(outbox.length-1)+'.':'')+(q.body?'\n'+q.body:q.field==='entry'?'\n'+q.value:'')
+ redrawQueue()
+}
+async function drain(){
+ if(saving||failed||!outbox.length)return
+ saving=true
+ const q=outbox[0]
+ try{
+  const payload={...q}
+  if(q.target)payload.p=confirmed.catalog.findIndex(c=>c.name===q.target)
+  const res=await fetch(api(q.day),{method:'POST',headers:{'X-Demo':'1'},body:JSON.stringify(payload),keepalive:JSON.stringify(payload).length<15000,signal:AbortSignal.timeout(45000)})
+  if(!res.ok)return syncFailed(res.status)
+  confirmed=await res.json()
+  outbox.shift()
+  for(const item of outbox)item.version=confirmed.version
+  persistQueue()
+  redrawQueue()
+ }catch{if(outbox[0]===q)syncFailed(0)}
+ finally{saving=false;if(!failed&&outbox.length)drain()}
+}
+async function resolveQueue(discard){
+ if(saving||!failed)return
+ saving=true
+ try{
+  const res=await fetch(api(db.day),{headers:{'X-Demo':'1'}})
+  if(!res.ok)throw Error()
+  const fresh=await res.json()
+  const q=outbox[0]
+  if(discard)outbox.shift()
+  else if(q.version!==fresh.version){
+   const t=fresh.tasks.find(t=>t.id===q.id)
+   if(t&&((q.op==='close'&&t.state==='x')||(q.op==='reopen'&&t.state===' ')||(q.op==='move'&&t.plan===q.plan&&t.project===q.target&&t.step===q.step)))outbox.shift()
+   else{
+    confirmed=fresh
+    syncFailed(409)
+    return
+   }
+  }
+  confirmed=fresh
+  failed=false
+  el('syncError').hidden=true
+  persistQueue()
+  redrawQueue()
+ }catch{syncFailed(0)}
+ finally{saving=false;drain()}
+}
+el('retry').onclick=()=>resolveQueue(false)
+el('discard').onclick=()=>resolveQueue(true)
+window.addEventListener('beforeunload',event=>{
+ if(outbox.length){event.preventDefault();event.returnValue=true}
+})
+
 async function request(day='',q){
  if(busy)return
+ if(q&&db?.live)return enqueue(q)
  if(day&&!q&&db?.live){db={...db,day};render();return}
  busy=true
  el('notice').textContent=q?'Сохраняется…':'Обновление…'
@@ -153,6 +302,7 @@ async function request(day='',q){
    if(!res.ok)throw Error()
    const previous=db&&rankFor(db.tasks)
    db=await res.json()
+   if(db.live)restoreQueue()
    modal.close()
    if(q?.op==='project'){activeProject=q.text;activeStep=null}
    if(q?.op==='stage'&&q.index>=0&&activeStep===edit.oldStep)activeStep=q.text
@@ -164,10 +314,6 @@ async function request(day='',q){
    if(q?.op==='book'&&page!=='projects'){relatedTask=null;el('findBook').value='';navigate('library')}
    if(q&&home){range=0;el('query').value='';el('project').selectedIndex=0}
    el('notice').textContent=q?(db.local?'✓ Сохранено локально · ':db.synced?'✓ Проверено в Google Drive · ':db.live?'✓ Сохранено на сайте · ':'Демо · ')+({assign:'Привязка задачи обновлена',project:'Проект создан',stage:'Этап сохранён',toggle:'Статус этапа изменён',book:'Конспект сохранён в Markdown',note:'Запись добавлена в «'+db.sections[q.p]+'»',add:'Задача создана',move:'План изменён',close:'Задача выполнена',reopen:'Задача снова в работе'}[q.op])+(q.op==='add'||q.op==='move'?' · '+(q.plan?fmt(q.plan):'Без даты')+' · см. «Задачи»':''):''
-   if(q&&db.live&&['add','move','close','reopen'].includes(q.op)){
-    const action={add:'Задача добавлена',move:'Дата плана обновлена',close:'Задача выполнена',reopen:'Задача снова в работе'}[q.op]
-    el('notice').textContent='✓ '+action+(db.local?' · Проверено локально · ':' · Проверено в Google Drive · ')+stamp()
-   }
    if(previous&&['close','reopen'].includes(q?.op)){
     const next=rankFor(db.tasks)
     const delta=next.xp-previous.xp
@@ -211,7 +357,7 @@ el('date').onchange=e=>request(e.target.value)
 el('query').oninput=el('project').onchange=render
 document.addEventListener('click',e=>{
  const b=e.target.closest('button')
- if(!db||!b||busy)return
+ if(!db||!b||busy||b.closest('[inert]'))return
  const {day,range:r,note,move,close}=b.dataset
  if(b.closest('nav')){activeProject='';navigate(b.id)}
  if(b.dataset.related){
@@ -231,10 +377,23 @@ document.addEventListener('click',e=>{
  if(move)openForm('move',db.tasks.find(t=>t.id===move))
  if(close)request('',{op:db.tasks.find(t=>t.id===close).reopenable?'reopen':'close',id:close,day:db.day,version:db.version,key:crypto.randomUUID(),plan:''})
 })
+function taskTab(done){
+ archived=done
+ range=0
+ render()
+}
+el('opened').onclick=()=>taskTab(false)
+el('completed').onclick=()=>taskTab(true)
+el('toToday').onclick=()=>{
+ if(!db)return
+ navigate('daily')
+ request(db.today)
+}
 function navigate(id){
+ if(id==='home'&&!home){archived=false;range=0}
  if(id!=='library')relatedTask=null
  page=id
- if(page==='settings')syncDrive()
+
  home=id==='home'
  el('notice').textContent=''
  render()
@@ -264,7 +423,7 @@ function setupDefaults(){
 }
 function taskOptions(t){
  const select=el('taskId')
- select.replaceChildren(new Option('Без задачи',''),...db.tasks.filter(x=>x.assignable!==false||!db.live).map(x=>new Option((x.state==='x'?'✓ Выполнено · ':'')+x.project+' · '+x.title,x.id)))
+ select.replaceChildren(new Option('Без задачи',''),...db.tasks.filter(x=>!x.pending&&(x.assignable!==false||!db.live)).map(x=>new Option((x.state==='x'?'✓ Выполнено · ':'')+x.project+' · '+x.title,x.id)))
  select.value=t?.id||''
 }
 function prepareBook(t){
@@ -285,14 +444,15 @@ function showBooks(){
  el('clearTask').hidden=!relatedTask
  el('clearTask').textContent=relatedTask?'× Задача · '+relatedTask.title:''
  const query=el('findBook').value.trim().toLowerCase()
- const items=db.books.filter(n=>(!relatedTask||linked(n,relatedTask))&&n.raw.toLowerCase().includes(query))
+ const items=db.books.filter(n=>!isTemplate(n)&&(!relatedTask||linked(n,relatedTask))&&n.raw.toLowerCase().includes(query))
  el('books').innerHTML=bookCards(items)||
  '<p>'+(query?'Ничего не найдено':db.individual?'Каждый конспект сохраняется в папке проекта в Obsidian.':db.synced?'Конспекты сохраняются в «Конспекты.md»':'Здесь появятся конспекты проектов.')+'</p>'
 }
+function isTemplate(n){return /^шаблон(\s|$)/i.test(n.subject)||/(^|\s)#шаблон(\s|$)/i.test(n.tags)}
 function bookCards(items){
- return items.map((n,i)=>'<details '+(!i?'open':'')+'><summary>'+esc(n.subject)+'<small>'+
+ return items.map(n=>'<details><summary>'+esc(n.subject)+'<small>'+
  esc([n.project,n.step,n.tags].filter(Boolean).join(' · '))+'</small></summary>'+
- (n.body===null?'<small>Структура файла изменилась. Только чтение.</small>':'<button class="linkBook" data-edit-book="'+db.books.indexOf(n)+'">Редактировать</button>')+
+ (n.body===null?'<small>Структура файла изменилась. Только чтение.</small>':'<button class="linkBook" data-edit-book="'+db.books.indexOf(n)+'" '+(n.pending?'disabled':'')+'>Редактировать</button>')+
  '<p>'+esc(n.raw)+'</p><small>'+esc(n.path||(db.synced?'Конспекты.md':n.file))+'</small></details>').join('')
 }
 el('findBook').oninput=showBooks
@@ -340,7 +500,7 @@ function projectView(row){
    '<progress aria-label="Выполнено задач проекта" max="'+(c.total||1)+'" value="'+c.completed+'"></progress>'
  }
  const tasksOf=c=>db.tasks.filter(t=>t.project===c.name)
- const booksOf=c=>db.books.filter(n=>n.project===c.name)
+ const booksOf=c=>db.books.filter(n=>!isTemplate(n)&&n.project===c.name)
  if(!current){
   panel.innerHTML='<button class="primary" id="createProject">＋ Новый проект</button><div class="grid portfolio">'+db.catalog.map((c,i)=>
    '<button data-card="'+i+'"><b>'+esc(c.name)+'</b>'+progress(c)+'<small>Без этапа · '+tasksOf(c).filter(t=>!t.step).length+'　Конспекты · '+booksOf(c).length+'</small></button>').join('')+'</div>'
@@ -410,118 +570,69 @@ el('workspace').addEventListener('click',e=>{
  if(b.id==='projectBook')openForm('book')
 })
 
-let driveHandle
-const testName='На сегодня — тест синхронизации.md'
-el('pickDrive').onclick=async()=>{
- try{
-  const [handle]=await window.showOpenFilePicker({multiple:false,types:[{description:'Markdown',accept:{'text/markdown':['.md']}}]})
-  if(handle.name!==testName){driveState.textContent='Выберите только файл «'+testName+'»';return}
-  if(await handle.requestPermission({mode:'readwrite'})!=='granted')throw Error()
-  driveHandle=handle
-  el('pickDrive').hidden=true
-  await syncDrive()
- }catch(e){if(e.name!=='AbortError')driveState.textContent='Не удалось получить доступ к файлу.'}
+const habitNames={sport:'Спорт',study:'Учёба',english:'Английский'}
+function routineData(){
+ if(db.live)return db.routine
+ return JSON.parse(localStorage['routine.'+db.day]||'{"steps":0,"entries":[]}')
 }
-async function browserNote(save,rev){
- async function read(){
-  const file=await driveHandle.getFile()
-  if(file.name!==testName||file.size>65536)throw Error()
-  const bytes=await file.arrayBuffer()
-  const text=new TextDecoder('utf-8',{fatal:true}).decode(bytes)
-  const revision=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).join('-')
-  return {text,revision}
- }
- if(save){
-  const stream=await driveHandle.createWritable()
-  try{
-   if((await read()).revision!==rev){
-    await stream.abort()
-    return Response.json({},{status:409})
-   }
-   await stream.write(driveText.value)
-   await stream.close()
-  }catch(error){await stream.abort().catch(()=>{});throw error}
- }
- return Response.json(await read())
+function renderRoutine(){
+ const panel=el('routine')
+ panel.hidden=page!=='daily'||db.day!==db.today||db.live&&!db.routine
+ if(panel.hidden)return
+ const daily=routineData()
+ el('routineDate').textContent=fmt(db.day)
+ if(document.activeElement!==el('stepsCount')&&!el('stepsCount').dataset.dirty)el('stepsCount').value=daily.steps||''
+ el('habits').innerHTML=Object.entries(habitNames).map(([field,name])=>'<button data-habit="'+field+'" aria-pressed="'+!!daily[field]+'">'+(daily[field]?'✓ ':'')+name+'</button>').join('')
+ const log=el('messages')
+ log.replaceChildren(...daily.entries.map(value=>{const p=document.createElement('p');p.textContent=value;return p}))
+ log.scrollTop=log.scrollHeight
+ el('journal').querySelector('summary').textContent='Запись дня'+(daily.entries.length?' · '+daily.entries.length:'')
 }
+function routineInput(field,value){
+ if(db.live)return enqueue({op:'routine',field,value,key:crypto.randomUUID(),day:db.day})
+ const daily=routineData()
+ if(field==='entry')daily.entries.push(value)
+ else daily[field]=value
+ localStorage['routine.'+db.day]=JSON.stringify(daily)
+ renderRoutine()
+ return true
+}
+el('stepsCount').oninput=e=>e.target.dataset.dirty='1'
+el('recordSteps').onclick=()=>{
+ const f=el('stepsCount')
+ if(f.value!==''&&f.reportValidity()&&routineInput('steps',Number(f.value))){
+  delete f.dataset.dirty
+  f.blur()
+  el('recordSteps').textContent='✓ Шаги'
+ }
+}
+el('habits').onclick=e=>{
+ const field=e.target.dataset.habit
+ if(field)routineInput(field,!routineData()[field])
+}
+el('sendEntry').onclick=()=>{
+ const input=el('quick')
+ if(input.value.trim()&&routineInput('entry',input.value.trim()))input.value=''
+}
+el('quick').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();el('sendEntry').click()}}
+let lastTap
+document.addEventListener('click',event=>{
+ if(!event.isTrusted||event.detail===0||!(event.pointerType==='touch'||event.sourceCapabilities?.firesTouchEvents))return
+ const control=event.target.closest('button,summary')
+ if(!control)return
+ const now=performance.now()
+ if(lastTap&&now-lastTap.time<330&&Math.hypot(lastTap.x-event.clientX,lastTap.y-event.clientY)<22){
+  event.preventDefault()
+  event.stopImmediatePropagation()
+  return
+ }
+ lastTap={time:now,x:event.clientX,y:event.clientY}
+},true)
 
-const stamp=()=>new Date().toLocaleTimeString('ru-RU')
-let receipt=''
-el('driveEdit').onclick=()=>{
- driveText.hidden=driveSave.hidden=true
- receipt=''
- syncDrive(false,true)
-}
-let syncing=false,baseline=null,dirty=false,reading=false
-const driveText=el('driveText'),driveSave=el('driveSave'),driveState=el('driveState')
-driveText.oninput=()=>{
- dirty=true
- driveSave.disabled=false
- driveState.textContent='Есть несохранённые изменения'
-}
-driveSave.onclick=()=>syncDrive(true)
-el('driveReset').onclick=()=>syncDrive(false,true)
-async function syncDrive(save=false,reset=false){
- if(db?.local){driveState.textContent='Локальная проверка. Google Drive отключён.';return}
- if(syncing)return
- syncing=true
- driveSave.disabled=true
- const rev=baseline?.revision
- if(save){
-  driveText.readOnly=true
-  driveSave.disabled=true
-  driveState.textContent='Сохраняется…'
- }
- try{
-  const res=driveHandle?await browserNote(save,rev):await fetch('/drive-test',{method:save?'POST':'GET',headers:{'X-Demo':'1'},body:save?JSON.stringify({revision:rev,text:driveText.value}):undefined})
-  if(res.status===503){
-   driveState.textContent='Подключение Google Drive API ещё не настроено.'
-   return
-  }
-  if(res.status===404){
-   el('pickDrive').hidden=!window.showOpenFilePicker
-   driveState.textContent=window.showOpenFilePicker?'Выберите этот файл на диске Google Drive. Синхронизация работает, пока вкладка открыта.':'Для выбора файла откройте сайт в Chrome или Edge на ПК с Google Drive.'
-   return
-  }
-  if(!res.ok&&res.status!==409)throw Error()
-  const data=await res.json()
-  if(res.status===409||(!reset&&!save&&dirty&&data.revision!==rev)){
-   driveState.textContent='Конфликт. Скопируйте свой текст перед загрузкой новой версии.'
-   el('driveReset').hidden=false
-   driveSave.disabled=true
-   return
-  }
-  if(!dirty||reset||save){
-   if(save){
-    receipt='✓ Сохранено и проверено · '+stamp()
-   }else if(receipt&&baseline?.revision!==data.revision){
-    receipt='Файл изменился в Drive · '+stamp()
-   }
-   if(reset)receipt=''
-   baseline=data
-   el('driveEdit').hidden=!receipt
-   if(receipt){
-    driveText.value=''
-    dirty=false
-    driveSave.hidden=driveText.hidden=el('driveReset').hidden=true
-    driveState.textContent=receipt
-    return
-   }
-   if(driveText.value!==data.text)driveText.value=data.text
-   dirty=false
-   driveSave.hidden=driveText.hidden=false
-   driveSave.disabled=true
-   el('driveReset').hidden=true
-   driveState.textContent=data.pending?'Ожидает записи на ПК':data.message||'Файл доступен · автообновление включено'
-  }
- }catch{
-  driveState.textContent='Нет связи с файлом. Повторим автоматически.'
-  driveSave.disabled=!dirty
- }finally{driveText.readOnly=false;syncing=false;if(dirty&&el('driveReset').hidden)driveSave.disabled=false}
-}
+let reading=false
 async function autoUpdate(){
- if(document.hidden||reading||busy||$('dialog[open]'))return
- if(page==='settings')syncDrive()
+ if(document.hidden||reading||outbox.length||busy||$('dialog[open]'))return
+
  if(!db)return request()
  const previous=db
  reading=true
@@ -529,7 +640,7 @@ async function autoUpdate(){
   const res=await fetch(api(db.day),{headers:{'X-Demo':'1'}})
   if(!res.ok)throw Error()
   const next=await res.json()
-  if(busy||db!==previous||$('dialog[open]'))return
+  if(outbox.length||busy||db!==previous||$('dialog[open]'))return
   if(el('notice').textContent.startsWith('Нет связи.'))el('notice').textContent=''
   if(next.version!==db.version||next.today!==db.today||JSON.stringify(next.books)!==JSON.stringify(db.books)){
    db=next
